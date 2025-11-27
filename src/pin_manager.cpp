@@ -31,7 +31,7 @@ extern const int LCD_SCL_PIN = 22;
 
 // --- SENSOR OBJECTS ---
 
-// These global objects are used by 'dht11_dht22_data.ino,'
+// These global objects are used by 'dht_data.ino,'
 DHT dht11(DHT11_GPIO_PIN, DHTTYPE_11);
 DHT dht22(DHT22_GPIO_PIN, DHTTYPE_22);
 
