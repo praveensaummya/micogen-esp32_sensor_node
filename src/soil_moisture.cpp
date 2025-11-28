@@ -26,17 +26,6 @@ int readSoilMoistureData() {
   if (moisturePercentage < 0) { // Set min to 0%
     moisturePercentage = 0;
   }
-  //Soil Moisture data for Serial monitor
-  Serial.print("Soil Moisture (RAW): ");
-  Serial.print(rawValue);
-  Serial.print(" | Soil Moisture (%): ");
-  Serial.print(moisturePercentage);
-  Serial.println("%");
-
-  //Soil Moisture data for Serial Plotter output
-  Serial.print(rawValue);
-  Serial.print(" ");
-  Serial.println(moisturePercentage);
 
   return moisturePercentage;
 }
