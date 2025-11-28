@@ -1,8 +1,4 @@
-#include <Arduino.h>
-
-extern const int SOIL_MOISTURE_PIN;
-extern const int DRY_CALIBRATION_VALUE;
-extern const int WET_CALIBRATION_VALUE;
+#include "config.h"
 
 int readSoilMoistureData() {
   int rawValue = analogRead(SOIL_MOISTURE_PIN);

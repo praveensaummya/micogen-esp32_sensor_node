@@ -4,6 +4,13 @@
 #include <DallasTemperature.h>
 #include <LiquidCrystal_I2C.h>
 #include <Wire.h>
+#include <WiFi.h>
+#include <time.h>
+
+// --- Project Modules ---
+#include "config.h"
+#include "firebase_api.h"
+#include "data_payload.h"
 
 // --- FORWARD DECLARATIONS ---
 // DHT sensors
@@ -17,22 +24,47 @@ extern DallasTemperature ds18b20_sensor;
 // LCD display
 extern LiquidCrystal_I2C lcd;
 
-// Constants
-extern const int LCD_SDA_PIN;
-extern const int LCD_SCL_PIN;
-extern const int SOIL_MOISTURE_PIN;
-extern const int DRY_CALIBRATION_VALUE;
-extern const int WET_CALIBRATION_VALUE;
-
-// --- DATA STRUCTURES ---
-struct DhtData {
-  float h11, t11, h22, t22;
-};
+// Constants available from config.h
 
 // --- FUNCTION DECLARATIONS ---
 DhtData readDhtData(bool isSetup = false);
 float readDs18B20Data(bool isSetup = false);
 int readSoilMoistureData();
+
+// --- Globals for Orchestration ---
+FirebaseManager fbManager; // Instantiates the Firebase client
+unsigned long lastSendTime = 0;
+const unsigned long SEND_INTERVAL = 60000; // Adjusted for a more reasonable 60-second send interval
+
+// --- Helper: Get Time ---
+unsigned long getCurrentTime() {
+    time_t now;
+    struct tm timeinfo;
+    // Set NTP: UTC+5:30
+    if (!getLocalTime(&timeinfo)) return millis() / 1000;
+    time(&now);
+    return now;
+}
+
+void setupWiFi() {
+    // Setting NTP to Sri Lanka Standard Time (SLST): UTC+5:30 (19800 seconds offset)
+    configTime(19800, 0, "pool.ntp.org"); 
+
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    Serial.print("Connecting to WiFi");
+    int i = 0;
+    while (WiFi.status() != WL_CONNECTED) {
+        Serial.print('.');
+        delay(1000);
+        if (i++ > 20) {
+            Serial.println("Failed to connect. System Halted.");
+            // You may want to add a restart here
+            while(true); 
+        }
+    }
+    Serial.println("\nConnected to WiFi!");
+}
 
 void setup() {
   Serial.begin(115200);
@@ -52,19 +84,35 @@ void setup() {
   lcd.setCursor(0, 0);
   lcd.print(F("Mashroom Farm"));
   lcd.setCursor(0, 1);
-  lcd.print(F("Ready"));
+  lcd.print(F("Initializing..."));
+  delay(1000);
+
+  // Connect to WiFi
+  setupWiFi();
+
+  fbManager.ensureAuthenticated();
+
+  // Display ready message
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print(F("System Ready"));
   
   Serial.println(F("System Ready"));
 }
 
 void loop() {
+
+    // Check interval
+    if (WiFi.status() == WL_CONNECTED && (millis() - lastSendTime > SEND_INTERVAL || lastSendTime == 0)) {
+        lastSendTime = millis();
+
   // Add delay before sensor reading (DHT sensors need time between reads)
   delay(2000); // 2 second delay between readings
   
   DhtData dht = readDhtData();
   float ds_temp = readDs18B20Data();
   int soil = readSoilMoistureData();
-
+  unsigned long currentTimestamp = getCurrentTime();
   // Format sensor data with validation
   // More realistic validation ranges
   bool dht11Valid = !isnan(dht.t11) && !isnan(dht.h11) && 
@@ -125,11 +173,29 @@ void loop() {
     Serial.println(F("DHT22: ERR"));
   }
   
-  Serial.print(F("DS:"));
+  Serial.print(F("DS:   "));
   Serial.print(ds_temp, 1);
   Serial.print(F("C Soil:"));
   Serial.print(soil);
   Serial.println(F("%"));
+
+  // Create JSON payload(translator)
+  String payload = createDataPayload(dht, ds_temp, soil, currentTimestamp);
+
+  // Send data to Firebase
+  if (fbManager.sendData(payload, currentTimestamp)) {
+    Serial.println(F("Data sent to Firebase successfully!"));
+  } else {
+    Serial.println(F("Failed to send data to Firebase."));
+  }
+
   Serial.println(F("------------------"));
+
+  } else if (WiFi.status() != WL_CONNECTED) {
+        Serial.println(F("WiFi disconnected. Reconnecting..."));
+        setupWiFi();
+  }
+
+
   delay(3500);// Wait for the next reading
 }
