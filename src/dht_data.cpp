@@ -15,22 +15,8 @@ DhtData readDhtData(bool isSetup ) {
   DhtData data = {0, 0, 0, 0};
 
   if (isSetup) {
-    Serial.println(F("Initializing DHT11 on GPIO 4..."));
     dht11.begin();
-    
-    Serial.println(F("Initializing DHT22 on GPIO 2..."));
     dht22.begin();
-    
-    // Test read after initialization
-    delay(100);
-    float test_h = dht22.readHumidity();
-    float test_t = dht22.readTemperature();
-    
-    Serial.print(F("DHT22 test read - T:"));
-    Serial.print(test_t);
-    Serial.print(F(" H:"));
-    Serial.println(test_h);
-    
     return data;
   }
 

@@ -36,44 +36,25 @@ int readSoilMoistureData();
 
 void setup() {
   Serial.begin(115200);
-  Serial.println(F("=== ESP32 MUSHROOM FARM STARTING ==="));
+  Serial.println(F("Mushroom Farm Starting"));
   
   // Initialize Wire/I2C first
   Wire.begin(LCD_SDA_PIN, LCD_SCL_PIN);
-  Serial.println(F("I2C initialized"));
   
-  // Add small delay for stability
-  delay(100);
-
-  // Initialize sensors one by one with error handling and delays
-  Serial.println(F("Initializing DHT11..."));
+  // Initialize sensors with minimal output
   readDhtData(true);
-  delay(200); // Small delay between sensor initializations
-  Serial.println(F("DHT sensors initialized"));
-  
-  Serial.println(F("Initializing DS18B20..."));
   readDs18B20Data(true);
-  delay(200);
-  Serial.println(F("DS18B20 initialized"));
   
-  // Initialize LCD last (this often causes issues)
-  Serial.println(F("Initializing LCD..."));
-  
-  // Try LCD initialization with fallback
+  // Initialize LCD
   lcd.init();
-  delay(200); // Important delay for LCD initialization
   lcd.backlight();
-  delay(100);
   lcd.clear();
-  delay(100);
   lcd.setCursor(0, 0);
   lcd.print(F("Mashroom Farm"));
   lcd.setCursor(0, 1);
-  lcd.print(F("Starting..."));
-  Serial.println(F("LCD initialized"));
+  lcd.print(F("Ready"));
   
-  Serial.println(F("=== ALL SYSTEMS READY ==="));
-  delay(500); // Final delay before main loop
+  Serial.println(F("System Ready"));
 }
 
 void loop() {
@@ -123,61 +104,32 @@ void loop() {
   lcd.print(ds_temp, 1);
   lcd.print(F("C"));
 
-  // Detailed Serial output with both sensors
-  Serial.println(F("=== MUSHROOM FARM SENSORS ==="));
-  
-  // DHT11 readings
-  Serial.print(F("DHT11 - "));
+  // Minimal Serial output for production
   if (dht11Valid) {
-    Serial.print(F("Temp: "));
+    Serial.print(F("DHT11: "));
     Serial.print(dht.t11, 1);
-    Serial.print(F("°C, Humidity: "));
+    Serial.print(F("C H: "));
     Serial.print(dht.h11, 0);
-    Serial.print(F("%"));
-  } else {
-    if (isnan(dht.t11) || isnan(dht.h11)) {
-      Serial.print(F("NO DATA - Check sensor connection"));
-    } else if (dht.t11 >= 100 || dht.h11 >= 500) {
-      Serial.print(F("INVALID - Sensor error/wiring issue"));
-    } else {
-      Serial.print(F("OUT OF RANGE - Possible sensor malfunction"));
-    }
+    Serial.println(F("%"));
+  }else{
+    Serial.println(F("DHT11: ERR"));
   }
-  Serial.println();
-
-  // DHT22 readings  
-  Serial.print(F("DHT22 - "));
+  
   if (dht22Valid) {
-    Serial.print(F("Temp: "));
+    Serial.print(F("DHT22: "));
     Serial.print(dht.t22, 1);
-    Serial.print(F("°C, Humidity: "));
+    Serial.print(F("C H: "));
     Serial.print(dht.h22, 0);
-    Serial.print(F("%"));
-  } else {
-    if (isnan(dht.t22) || isnan(dht.h22)) {
-      Serial.print(F("NO DATA - Check sensor connection"));
-    } else if (dht.t22 >= 200 || dht.h22 >= 500) {
-      Serial.print(F("INVALID - Sensor error/wiring issue"));
-    } else {
-      Serial.print(F("OUT OF RANGE - Possible sensor malfunction"));
-    }
-  }
-  Serial.println();
-
-  // DS18B20 and Soil
-  Serial.print(F("DS18B20: "));
-  if (ds_temp != -999.0) {
-    Serial.print(ds_temp, 1);
-    Serial.print(F("°C"));
-  } else {
-    Serial.print(F("ERROR"));
+    Serial.println(F("%"));
+  }else{
+    Serial.println(F("DHT22: ERR"));
   }
   
-  Serial.print(F(", Soil: "));
+  Serial.print(F("DS:"));
+  Serial.print(ds_temp, 1);
+  Serial.print(F("C Soil:"));
   Serial.print(soil);
-  Serial.print(F("%"));
-  
-  Serial.println(F("\n---"));
-
+  Serial.println(F("%"));
+  Serial.println(F("------------------"));
   delay(3500);// Wait for the next reading
 }
