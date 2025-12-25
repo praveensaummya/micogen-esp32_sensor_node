@@ -1,128 +1,267 @@
-# ENS160 + AHT21 Sensor Wiring Guide for ESP32
+# Multi-Sensor Farm Monitoring System Wiring Guide for ESP32
 
 ## Overview
-This guide explains how to connect the ENS160 + AHT21 combined sensor module to an ESP32 development board.
+This guide explains how to wire the complete multi-sensor farm monitoring system to an ESP32 development board. The system includes temperature, humidity, air quality, soil moisture monitoring, and ESP-NOW peer-to-peer communication.
 
-## Sensor Pin Description
-The ENS160 + AHT21 sensor module has the following pins:
-- **VIN** - Main voltage input (3.3V - 5V)
-- **3V3** - 3.3V input (alternative to VIN)
-- **GND** - Ground connection
-- **SCL** - I2C Clock line
-- **SDA** - I2C Data line
-- **ADD** - I2C Address selection pin
-- **CS** - Chip Select (SPI mode, not used in I2C mode)
-- **NT** - Interrupt/NotReady pin (optional)
+## Hardware Components
 
-## ESP32 Pin Connections
+### Sensors
+- **AHT21 (AHT20)** - Primary temperature and humidity sensor (I2C)
+- **DHT22** - Secondary temperature and humidity sensor (GPIO) for comparison
+- **DS18B20** - Waterproof temperature sensor (OneWire)
+- **ENS160** - Air quality sensor for TVOC, eCO2, and AQI (I2C)
+- **Soil Moisture** - Analog soil moisture sensor
+- **LCD Display** - 16x2 I2C display for local status
 
-### Power Connections
-| Sensor Pin | ESP32 Pin | Notes |
-|------------|-----------|-------|
-| VIN | 3.3V | **OR** connect to 5V if you want higher voltage |
-| 3V3 | 3.3V | Alternative to VIN (use only one) |
-| GND | GND | Common ground |
+### Communication
+- **ESP-NOW** - Peer-to-peer wireless communication (built-in, no additional wiring)
 
-### I2C Data Connections
-| Sensor Pin | ESP32 Pin | Notes |
-|------------|-----------|-------|
-| SDA | GPIO 21 | I2C Data line |
-| SCL | GPIO 22 | I2C Clock line |
+## Complete Wiring Guide
 
-### Optional Connections
-| Sensor Pin | ESP32 Pin | Notes |
-|------------|-----------|-------|
-| ADD | GND or 3.3V | I2C address selection (GND = 0x52, 3.3V = 0x53) |
-| NT | GPIO (optional) | Interrupt pin for status monitoring |
-| CS | Not Connected | Only used in SPI mode (we're using I2C) |
+### I2C Bus (Shared Between Multiple Devices)
+All I2C devices share the same SDA/SCL lines:
 
-## Complete Wiring Table
+| Component Pin | ESP32 Pin | Wire Color | Notes |
+|---------------|-----------|------------|-------|
+| **SDA** | GPIO 21 | Blue | I2C Data line (shared) |
+| **SCL** | GPIO 22 | Yellow | I2C Clock line (shared) |
+| **VCC/3V3** | 3.3V | Red | Power for all I2C devices |
+| **GND** | GND | Black | Common ground |
 
-### ENS160 + AHT21 Sensor Connections
-| ENS160+AHT21 Pin | ESP32 Pin | Wire Color (suggested) |
-|------------------|-----------|----------------------|
-| VIN | 3.3V | Red |
-| GND | GND | Black |
-| SDA | GPIO 21 | Blue |
-| SCL | GPIO 22 | Yellow |
-| ADD | GND | Green |
-| 3V3 | Not Connected | - (leave unconnected if using VIN) |
-| CS | Not Connected | - (I2C mode only) |
-| NT | Not Connected | - (optional, for interrupt) |
+### I2C Device Addresses
+- **AHT21 (AHT20)**: Uses default I2C address (auto-detected)
+- **ENS160**: 0x52 (primary) or 0x53 (secondary) - supports dual address
+- **LCD Display**: 0x27 (default)
 
-### LCD Display Connections (I2C)
-| LCD Pin | ESP32 Pin | Notes |
-|---------|-----------|-------|
-| VCC | 3.3V | LCD power |
-| GND | GND | LCD ground |
-| SDA | GPIO 21 | **Shares I2C bus with sensor** |
-| SCL | GPIO 22 | **Shares I2C bus with sensor** |
+### Individual Sensor Connections
 
-## Important: Shared I2C Bus
-**Yes, it's perfectly fine to use the same SDA/SCL pins for both LCD and ENS160+AHT21!**
+#### AHT21 (AHT20) Temperature & Humidity Sensor
+| AHT21 Pin | ESP32 Pin | Wire Color | Notes |
+|-----------|-----------|------------|-------|
+| VCC | 3.3V | Red | Power supply |
+| GND | GND | Black | Ground |
+| SDA | GPIO 21 | Blue | I2C Data (shared bus) |
+| SCL | GPIO 22 | Yellow | I2C Clock (shared bus) |
 
-This is exactly how I2C (Inter-Integrated Circuit) communication works:
-- Multiple devices share the same SDA (data) and SCL (clock) lines
-- Each device has a unique I2C address to identify itself
-- The ESP32 microcontroller acts as the master, communicating with each device as needed
+#### ENS160 Air Quality Sensor
+| ENS160 Pin | ESP32 Pin | Wire Color | Notes |
+|------------|-----------|------------|-------|
+| VCC | 3.3V | Red | Power supply |
+| GND | GND | Black | Ground |
+| SDA | GPIO 21 | Blue | I2C Data (shared bus) |
+| SCL | GPIO 22 | Yellow | I2C Clock (shared bus) |
+| ADD | GND | Green | Address selection (0x52) |
+| 3V3 | Not Connected | - | Alternative power (not used) |
+| CS | Not Connected | - | SPI mode (not used) |
+| NT | Not Connected | - | Interrupt (optional) |
 
-### I2C Device Addresses in Your Setup:
-- **ENS160+AHT21**: 0x52 (ADD pin connected to GND)
-- **LCD Display**: 0x27 (default I2C address)
-- **Both devices share GPIO 21 (SDA) and GPIO 22 (SCL)**
+#### LCD Display (16x2 I2C)
+| LCD Pin | ESP32 Pin | Wire Color | Notes |
+|---------|-----------|------------|-------|
+| VCC | 3.3V | Red | Power supply |
+| GND | GND | Black | Ground |
+| SDA | GPIO 21 | Blue | I2C Data (shared bus) |
+| SCL | GPIO 22 | Yellow | I2C Clock (shared bus) |
 
-## I2C Address Selection
-- **ADD pin to GND**: I2C Address = 0x52 (default)
-- **ADD pin to 3.3V**: I2C Address = 0x53
+#### DHT22 Temperature & Humidity Sensor
+| DHT22 Pin | ESP32 Pin | Wire Color | Notes |
+|-----------|-----------|------------|-------|
+| VCC | 3.3V | Red | Power supply |
+| GND | GND | Black | Ground |
+| DATA | GPIO 2 | Purple | Digital data pin |
 
-Our code uses address **0x52** by default, so connect ADD to GND.
+#### DS18B20 Waterproof Temperature Sensor
+| DS18B20 Pin | ESP32 Pin | Wire Color | Notes |
+|-------------|-----------|------------|-------|
+| VCC | 3.3V | Red | Power supply |
+| GND | GND | Black | Ground |
+| DATA | GPIO 5 | Orange | OneWire data pin |
+| **4.7kΩ Pull-up** | Between VCC and DATA | - | Required for OneWire communication |
 
-## Code Configuration
+#### Soil Moisture Sensor
+| Sensor Pin | ESP32 Pin | Wire Color | Notes |
+|------------|-----------|------------|-------|
+| VCC | 3.3V | Red | Power supply |
+| GND | GND | Black | Ground |
+| AOUT (Analog) | GPIO 36 | Brown | Analog output for moisture reading |
+
+## ESP-NOW Communication Setup
+
+### No Additional Wiring Required
+ESP-NOW uses the built-in WiFi hardware of the ESP32. No additional connections are needed.
+
+### Configuration Requirements
+1. **Two ESP32 Modules**: One for sensing, one for receiving/data logging
+2. **MAC Address**: You need the MAC address of the receiving ESP32
+3. **Code Configuration**: Update `ESP32_2_MAC` in `config.h` with the receiver's MAC address
+
+### Finding ESP32 MAC Address
+```cpp
+// Upload this code to your ESP32 and check Serial Monitor
+#include <WiFi.h>
+void setup() {
+  Serial.begin(115200);
+  Serial.print("ESP32 MAC Address: ");
+  Serial.println(WiFi.macAddress());
+}
+void loop() {}
+```
+
+## Complete Connection Summary
+
+### Power Distribution
+```
+3.3V (ESP32) → AHT21 VCC, ENS160 VCC, LCD VCC, DHT22 VCC, DS18B20 VCC, Soil Sensor VCC
+GND (ESP32) → AHT21 GND, ENS160 GND, LCD GND, DHT22 GND, DS18B20 GND, Soil Sensor GND
+```
+
+### I2C Bus (Shared)
+```
+GPIO 21 (ESP32) → AHT21 SDA, ENS160 SDA, LCD SDA
+GPIO 22 (ESP32) → AHT21 SCL, ENS160 SCL, LCD SCL
+```
+
+### Individual GPIO Pins
+```
+GPIO 2  (ESP32) → DHT22 DATA
+GPIO 5  (ESP32) → DS18B20 DATA (with 4.7kΩ pull-up to 3.3V)
+GPIO 36 (ESP32) → Soil Moisture Sensor AOUT
+```
+
+## Multi-Device I2C Bus Notes
+
+### How I2C Sharing Works
+- Multiple I2C devices share the same SDA and SCL lines
+- Each device has a unique I2C address
+- ESP32 acts as the master, communicating with each device individually
+- No additional circuitry needed for basic setups
+
+### I2C Address Configuration
+- **AHT21**: Auto-detects address (typically 0x38)
+- **ENS160**: 
+  - ADD pin to GND → Address 0x52 (default)
+  - ADD pin to 3.3V → Address 0x53
+- **LCD**: Default address 0x27
+
+### Troubleshooting I2C Conflicts
+- Ensure no two devices have the same I2C address
+- Check power connections for all I2C devices
+- Verify SDA/SCL connections are secure
+- Use I2C scanner code to detect all devices:
+```cpp
+#include <Wire.h>
+void setup() {
+  Wire.begin();
+  Serial.begin(115200);
+  Serial.println("I2C Scanner");
+}
+void loop() {
+  byte error, address;
+  int nDevices;
+  Serial.println("Scanning...");
+  nDevices = 0;
+  for(address = 1; address < 127; address++) {
+    Wire.beginTransmission(address);
+    error = Wire.endTransmission();
+    if (error == 0) {
+      Serial.print("I2C device found at address 0x");
+      if (address<16) Serial.print("0");
+      Serial.println(address,HEX);
+      nDevices++;
+    }
+  }
+  delay(5000);
+}
+```
+
+## Physical Setup Recommendations
+
+### Breadboard Layout
+1. **Power Rails**: Use ESP32 3.3V and GND pins to power the positive and negative rails
+2. **I2C Devices**: Place near each other on the breadboard for easy SDA/SCL sharing
+3. **GPIO Sensors**: DHT22, DS18B20, and soil sensor can be placed separately
+4. **Sensor Placement**: 
+   - DHT22 and AHT21: Indoor environment monitoring
+   - DS18B20: Water or outdoor monitoring
+   - Soil moisture: In soil or growing medium
+   - ENS160: Air quality monitoring
+
+### Cable Management
+- **Jumper Wires**: Use different colors for power (red), ground (black), data (blue/other)
+- **Sensor Cables**: DS18B20 has longer cable - plan routing carefully
+- **Strain Relief**: Secure all connections to prevent loose wires
+
+## Calibration Settings
+
+### Soil Moisture Calibration
+Update these values in `config.h` based on your sensor:
+```cpp
+const int DRY_CALIBRATION_VALUE = 3070; // High raw value (low moisture)
+const int WET_CALIBRATION_VALUE = 2031; // Low raw value (high moisture)
+```
+
+### ESP-NOW Configuration
+Update the receiver MAC address in `config.h`:
+```cpp
+#define ESP32_2_MAC "XX:XX:XX:XX:XX:XX" // Replace with actual MAC address
+```
+
+## Code Configuration Verification
+
 The code is configured to use:
-- **SDA Pin**: GPIO 21
-- **SCL Pin**: GPIO 22
-- **I2C Address**: 0x52
-- **I2C Speed**: Default 100kHz
+- **I2C SDA**: GPIO 21
+- **I2C SCL**: GPIO 22
+- **DHT22**: GPIO 2
+- **DS18B20**: GPIO 5 (OneWire)
+- **Soil Moisture**: GPIO 36 (Analog)
+- **LCD Address**: 0x27
+- **ENS160 Addresses**: 0x52 and 0x53 (dual support)
+- **ESP-NOW**: Automatic (no pin configuration needed)
 
-## Verification
-After wiring:
-1. Connect ESP32 to your computer via USB
-2. Open Arduino IDE or PlatformIO
-3. Upload the code
-4. Open Serial Monitor (115200 baud)
-5. You should see initialization messages for both AHT20 and ENS160 sensors
+## System Testing
 
-## Troubleshooting
-- **No sensor detected**: Check power connections and I2C wiring
-- **I2C errors**: Verify SDA/SCL connections and ensure no loose wires
-- **Sensor initialization fails**: Check that ADD pin is properly connected to GND for address 0x52
+### After Wiring Complete
+1. **Upload Code**: Upload the complete system code to ESP32
+2. **Serial Monitor**: Open Serial Monitor at 115200 baud
+3. **Check Initialization**: Look for successful initialization messages:
+   - ✅ AHT21 initialization success
+   - ✅ ENS160 found and started
+   - ✅ System Ready
+4. **Test ESP-NOW**: Check if ESP-NOW communication status shows "OK"
+5. **Verify Readings**: All sensors should show valid readings on LCD and Serial Monitor
 
-## Physical Setup Tips for Multiple I2C Devices
+### Expected Output
+```
+🌡️  AHT21: T:25.2°C H:65% ✅
+🌡️  DHT22: T:24.8°C H:66% ✅
+📊 ENS160: TVOC:120 eCO2:800 AQI:2 ✅
+🌡️  DS18B20: 24.5°C
+💧 Soil: 75%
+ESPNOW: OK
+```
 
-### Bus Wiring
-1. **Common Ground**: Connect all GND pins to ESP32 GND
-2. **Power Distribution**: Connect all VCC/VIN pins to ESP32 3.3V
-3. **I2C Bus**: Connect all SDA pins together to GPIO 21, all SCL pins together to GPIO 22
-4. **Pull-up Resistors**: I2C typically needs 4.7kΩ pull-up resistors on SDA and SCL lines (ESP32 has internal pull-ups, but external ones can improve reliability)
+## Troubleshooting Guide
 
-### Connection Methods
-- **Breadboard**: Easiest for testing - place ESP32 on one side, devices on the other
-- **I2C Hub/Splitter**: If devices are spread out physically
-- **PCB**: For permanent installations
-- **Dupont Wires**: Good for temporary connections
+### No Sensor Detection
+- **Check Power**: Ensure all VCC pins connected to 3.3V
+- **Check Ground**: Ensure all GND pins connected to ESP32 GND
+- **Check I2C Wiring**: Verify SDA (GPIO 21) and SCL (GPIO 22) connections
+- **I2C Scanner**: Run I2C scanner to detect all devices
 
-### Bus Length and Reliability
-1. Keep total I2C bus length short (less than 1 meter)
-2. Avoid running I2C wires parallel to high-current wires
-3. For longer runs, consider I2C buffers or dedicated wiring
-4. Use twisted pair cables for SDA/SCL if running through conduit
+### ESP-NOW Communication Fails
+- **MAC Address**: Verify receiver ESP32 MAC address is correct
+- **Distance**: Ensure ESP32 modules are within communication range (typically <50m)
+- **Interference**: Check for WiFi or other 2.4GHz interference
+- **Power**: Ensure both ESP32 modules have stable power supply
 
-### Address Conflicts
-- If you have address conflicts, you can change the ENS160 address by connecting ADD to 3.3V (address becomes 0x53)
-- Make sure to update the code if you change addresses
-- Most LCD displays allow address changing via solder jumpers (consult your LCD module's datasheet)
+### Inaccurate Readings
+- **Calibration**: Recalibrate soil moisture sensor for your specific setup
+- **Placement**: Ensure sensors are in appropriate locations for measurement
+- **Warm-up Time**: Allow sensors to stabilize after power-on (2-5 minutes)
 
-## Voltage Considerations
-- **3.3V Operation**: Connect VIN to ESP32 3.3V pin (most common setup)
-- **5V Operation**: Connect VIN to ESP32 5V pin if sensor supports it
-- **Low Power**: Use 3.3V for battery-powered applications
+### LCD Not Working
+- **I2C Address**: Verify LCD I2C address is 0x27 (or update code if different)
+- **Contrast**: Adjust LCD contrast potentiometer if visible
+- **Backlight**: Check if backlight is enabled in code
+
+This wiring guide provides complete instructions for setting up the multi-sensor farm monitoring system with ESP-NOW peer-to-peer communication.
