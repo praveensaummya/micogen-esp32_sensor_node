@@ -14,7 +14,6 @@
 #include "firebase_api.h"
 #include "data_payload.h"
 
-// Define a unique ID for the loop task (PlatformIO/Arduino uses Task 0 for loop)
 #define WDT_TIMEOUT_SEC 10 //watchdog time out set to 10s (fail system reboot)
 
 

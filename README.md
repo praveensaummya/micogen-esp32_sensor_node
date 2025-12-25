@@ -2,9 +2,6 @@
 
 A complete ESP32-based environmental monitoring system for mushroom farming with Firebase integration. This is a private project with secure credential management.
 
-## 🔐 Credentials Setup
-
-**IMPORTANT**: This project contains your personal WiFi and Firebase credentials. Keep them secure:
 
 ### Using config.h
 
