@@ -54,7 +54,6 @@ For enhanced security, use environment variables:
 ### Pin Connections
 | Component | ESP32 Pin | Notes |
 |-----------|-----------|--------|
-| DHT11     | GPIO 4    | Temperature/Humidity Sensor |
 | DHT22     | GPIO 2    | Backup Temperature/Humidity |
 | DS18B20   | GPIO 5    | OneWire Bus |
 | Soil Moisture | GPIO 36 | ADC1_CH0 |
@@ -139,6 +138,18 @@ The system provides:
 - Serial monitor output for debugging
 - Automatic Firebase data uploads
 - WiFi reconnection handling
+
+### Serial Commands
+Access the serial monitor (115200 baud) to use manual commands:
+
+| Command | Description |
+|---------|-------------|
+| `wifi` | Run WiFi diagnostic and scan for networks |
+| `reset` | Manually reset WiFi connection |
+| `status` | Show current WiFi connection status |
+| `help` | Display available commands |
+
+**Note**: Periodic WiFi testing has been removed for improved efficiency. WiFi status is now only checked when needed (before data transmission).
 
 ## 🐛 Troubleshooting
 

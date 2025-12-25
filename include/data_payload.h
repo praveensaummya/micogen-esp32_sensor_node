@@ -4,10 +4,45 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 
-struct DhtData{
-    float h11, t11, h22, t22;
+// Improved sensor data structures matching sample file
+struct AHT21Data {
+  float temperature;
+  float humidity;
+  bool valid;
 };
 
+struct ENS160Data {
+  float tvoc;
+  float eco2;
+  uint8_t airQuality;
+  bool valid;
+};
+
+struct SensorData {
+  AHT21Data aht21;
+  ENS160Data ens160;
+  unsigned long timestamp;
+  int batteryLevel;
+  int signalStrength;
+};
+
+// Legacy DhtData for backward compatibility
+struct DhtData {
+  float aht_temp, aht_humidity;  // AHT21 temperature and humidity
+  float dht22_temp, dht22_humidity; // DHT22 temperature and humidity (for comparison)
+  uint16_t ens_tvoc;             // Total Volatile Organic Compounds
+  uint16_t ens_eco2;             // Equivalent CO2
+  uint8_t ens_aqi;               // Air Quality Index
+};
+
+// New sensor reading functions
+AHT21Data readAHT21();
+ENS160Data readENS160();
+SensorData readAllSensors();
+bool validateSensorData(const SensorData& data);
+void printSensorData(const SensorData& data);
+
+// Legacy function for backward compatibility
 String createDataPayload(
     const DhtData& dht,
     float ds_temp,

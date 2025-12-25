@@ -3,9 +3,12 @@
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <LiquidCrystal_I2C.h>
+#include <AHTxx.h>
 
-//DHT sensor
-DHT dht11(DHT11_GPIO_PIN, DHTTYPE_11);
+//ENS160+AHT21 sensor (dual sensor in one board)
+AHTxx aht20(AHTXX_ADDRESS_X38, AHT2x_SENSOR);
+
+//DHT sensor (keeping DHT22 for comparison)
 DHT dht22(DHT22_GPIO_PIN, DHTTYPE_22);
 //DS18B20 sensor
 OneWire oneWire(ONE_WIRE_BUS);

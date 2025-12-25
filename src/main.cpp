@@ -4,22 +4,23 @@
 #include <DallasTemperature.h>
 #include <LiquidCrystal_I2C.h>
 #include <Wire.h>
-#include <WiFi.h>
 #include <time.h>
-#include <esp_int_wdt.h>
-#include <esp_task_wdt.h>
+#include <AHTxx.h>
+#include <ScioSense_ENS16x.h>
+#include <esp_now.h>
+#include <ArduinoJson.h>
 
 // --- Project Modules ---
 #include "config.h"
-#include "firebase_api.h"
 #include "data_payload.h"
+#include "debug.h"
+#include "espnow_comm.h"
 
-#define WDT_TIMEOUT_SEC 10 //watchdog time out set to 10s (fail system reboot)
-
+#define ENS160_I2C_ADDRESS 0x52 // ENS160 default I2C address
 
 // --- FORWARD DECLARATIONS ---
-// DHT sensors
-extern DHT dht11;
+// Sensors
+extern AHTxx aht20;
 extern DHT dht22;
 
 // DS18B20 sensor
@@ -29,20 +30,49 @@ extern DallasTemperature ds18b20_sensor;
 // LCD display
 extern LiquidCrystal_I2C lcd;
 
+// ENS160 sensor instances for multiple I2C address support
+extern ENS160 ens160_addr0;
+extern ENS160 ens160_addr1;
+extern ENS160* activeEns160;
+extern bool ens160Available;
+
 // Constants available from config.h
 
 // --- FUNCTION DECLARATIONS ---
 DhtData readDhtData(bool isSetup = false);
 float readDs18B20Data(bool isSetup = false);
 int readSoilMoistureData();
+bool initializeENS160();
+
+
+
+
+
+
+
+
+
+
+// Data structures - using DhtData from data_payload.h
+
+// --- ENS160 sensor instances for multiple I2C address support ---
+ENS160 ens160_addr0; // I²C address 0x52
+ENS160 ens160_addr1; // I²C address 0x53
+ENS160* activeEns160 = nullptr;
+bool ens160Available = false;
 
 // --- Globals for Orchestration ---
-FirebaseManager fbManager; // Instantiates the Firebase client
+ESPNOWComm espNowComm; // ESP-NOW communication manager
 unsigned long lastSendTime = 0;
-const unsigned long SEND_INTERVAL = 60000; // Adjusted for a more reasonable 60-second send interval
-unsigned long lastWifiCheck = 0;
-const unsigned long WIFI_CHECK_INTERVAL = 10000; // Check WiFi every 10 seconds
-bool wifiConnected = false;
+const unsigned long SEND_INTERVAL = 20000; // 60-second send interval
+
+// AHT21 heating detection and monitoring (keeping this useful feature)
+float lastAhtTemp = 0.0;
+unsigned long lastAhtTempTime = 0;
+const float TEMP_RISE_THRESHOLD = 2.0; // Alert if temp rises more than 2°C quickly
+const unsigned long TEMP_RISE_TIME = 300000; // 5 minutes for detection window
+
+
 
 // --- Helper: Get Time ---
 unsigned long getCurrentTime() {
@@ -54,96 +84,133 @@ unsigned long getCurrentTime() {
     return now;
 }
 
-bool checkAndReconnectWiFi() {
-    static unsigned long lastReconnectAttempt = 0;
-    static int reconnectAttempts = 0;
-    const unsigned long RECONNECT_DELAY = 5000; // 5 seconds between attempts
-    const int MAX_RECONNECT_ATTEMPTS = 3;
+bool initializeENS160() {
+    Serial.println("Initializing ENS160...");
     
-    bool currentWiFiStatus = (WiFi.status() == WL_CONNECTED);
-    
-    // If WiFi status changed, update our tracking
-    if (currentWiFiStatus != wifiConnected) {
-        wifiConnected = currentWiFiStatus;
-        if (wifiConnected) {
-            Serial.println(F("WiFi connected!"));
-            reconnectAttempts = 0; // Reset counter on successful connection
-            lcd.setCursor(0, 1);
-            lcd.print(F("WiFi Connected    "));
-        } else {
-            Serial.println(F("WiFi disconnected!"));
-            lcd.setCursor(0, 1);
-            lcd.print(F("WiFi Disconnected "));
+    // Try address 0x52
+    Serial.println("   Trying ENS160 address 0x52...");
+    ens160_addr0.begin(&Wire, 0x52);
+    if (ens160_addr0.init()) {
+        Serial.println("   ✅ ENS160 found at address 0x52");
+        
+        if (ens160_addr0.startStandardMeasure() == RESULT_OK) {
+            Serial.println("   ✅ ENS160 started standard measurement mode");
+            activeEns160 = &ens160_addr0;
+            ens160Available = true;
+            return true;
         }
     }
     
-    // If WiFi is disconnected and we haven't tried recently, attempt reconnection
-    if (!wifiConnected && (millis() - lastReconnectAttempt > RECONNECT_DELAY)) {
-        if (reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
-            Serial.printf("WiFi reconnection attempt %d/%d...\n", reconnectAttempts + 1, MAX_RECONNECT_ATTEMPTS);
-            lastReconnectAttempt = millis();
-            reconnectAttempts++;
+    // Try address 0x53
+    Serial.println("   Trying ENS160 address 0x53...");
+    ens160_addr1.begin(&Wire, 0x53);
+    if (ens160_addr1.init()) {
+        Serial.println("   ✅ ENS160 found at address 0x53");
+        
+        if (ens160_addr1.startStandardMeasure() == RESULT_OK) {
+            Serial.println("   ✅ ENS160 started standard measurement mode");
+            activeEns160 = &ens160_addr1;
+            ens160Available = true;
+            return true;
+        }
+    }
+    
+    Serial.println("   ❌ ENS160 not found at either address");
+    return false;
+}
+
+
+
+// --- Serial Command Processing ---
+void processSerialCommands() {
+    if (Serial.available()) {
+        String command = Serial.readString();
+        command.trim();
+        command.toLowerCase();
+        
+        if (command == "status") {
+            Serial.println("ESP-NOW Communication Status:");
+            Serial.printf("ESP-NOW Initialized: %s\n", espNowComm.isInitialized() ? "Yes" : "No");
+            Serial.printf("Local MAC Address: %s\n", WiFi.macAddress().c_str());
+        } else if (command == "aht21") {
+            Serial.println("🌡️  AHT21 Status:");
+            Serial.printf("  Last temperature: %.1f°C\n", lastAhtTemp);
+            Serial.printf("  Heating threshold: %.1f°C rise in 5 minutes\n", TEMP_RISE_THRESHOLD);
+        } else if (command == "cool") {
+            Serial.println("🧊 AHT21 Cooling Mode:");
+            delay(5000); // 5 second cooling period
             
-            WiFi.disconnect();
-            WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-            
-            // Wait a bit for connection attempt
-            delay(2000);
-            
-            // Check if connection was successful
-            if (WiFi.status() == WL_CONNECTED) {
-                wifiConnected = true;
-                reconnectAttempts = 0;
-                Serial.println(F("WiFi reconnection successful!"));
-                return true;
+            // Re-initialize if needed
+            if (!aht20.begin()) {
+                Serial.println("⚠️  AHT21: Re-initialization needed after power cycle");
             }
+        } else if (command == "help") {
+            Debug::serialHelp();
+            Serial.println("ESP-NOW Commands:");
+            Serial.println("  status  - Show ESP-NOW communication status");
+            Serial.println("  aht21   - Show AHT21 status and heating info");
+            Serial.println("  cool    - Power cycle AHT21 to prevent heating");
         } else {
-            Serial.println(F("Max WiFi reconnection attempts reached. Will try again later."));
-            reconnectAttempts = 0; // Reset to try again after delay
+            Debug::unknownCommand(command);
+        }
+    }
+}
+
+
+
+
+
+
+
+// --- AHT21 Heating Detection Function (keeping this useful feature) ---
+void updateAHT21Status(float temperature) {
+    unsigned long currentTime = millis();
+    
+    // Store current reading for heating detection
+    if (lastAhtTemp > 0) {
+        float tempDiff = abs(temperature - lastAhtTemp);
+        unsigned long timeDiff = currentTime - lastAhtTempTime;
+        
+        // Alert if temperature rise is suspicious (heating)
+        if (tempDiff > TEMP_RISE_THRESHOLD && timeDiff < TEMP_RISE_TIME) {
+            Serial.printf("⚠️  AHT21 HEATING DETECTED! Temp rise: %.1f°C in %.0f seconds\n", 
+                         tempDiff, timeDiff / 1000.0);
+            Serial.println("💡 Suggestion: Consider increasing reading interval");
         }
     }
     
-    return wifiConnected;
+    lastAhtTemp = temperature;
+    lastAhtTempTime = currentTime;
 }
 
-void setupWiFi() {
-    // Setting NTP to Sri Lanka Standard Time (SLST): UTC+5:30 (19800 seconds offset)
-    configTime(19800, 0, "pool.ntp.org"); 
 
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    Serial.print("Connecting to WiFi");
-    
-    int i = 0;
-    while (WiFi.status() != WL_CONNECTED) {
-        Serial.print('.');
-        delay(1000);
-        if (i++ > 30) { // Increased timeout to 30 seconds
-            Serial.println("Failed to connect during setup. Will retry in main loop.");
-            break;
-        }
-    }
-    
-    if (WiFi.status() == WL_CONNECTED) {
-        wifiConnected = true;
-        Serial.println("\nConnected to WiFi!");
-        Serial.printf("IP address: %s\n", WiFi.localIP().toString().c_str());
-    } else {
-        wifiConnected = false;
-        Serial.println("\nInitial WiFi connection failed. Will retry automatically.");
-    }
-}
 
 void setup() {
   Serial.begin(115200);
-  Serial.println(F("Mushroom Farm Starting"));
+  Debug::systemStart();
   
-  // Initialize Wire/I2C first
+  // Initialize Wire/I2C first (using ESP32 default I2C pins: SDA=21, SCL=22)
   Wire.begin(LCD_SDA_PIN, LCD_SCL_PIN);
   
-  // Initialize sensors with minimal output
-  readDhtData(true);
+  // Initialize AHT20 sensor with proper error checking (following AHT20_Serial.ino example)
+  Debug::aht20InitStart();
+  while (aht20.begin() != true)
+  {
+    Debug::aht20InitFailed();
+    delay(5000);
+  }
+  Debug::aht20InitSuccess();
+  
+  // Initialize ENS160 sensor with improved multi-address support
+  if (initializeENS160()) {
+    Debug::ens160InitSuccess();
+  } else {
+    Debug::ens160InitFailed(5);
+  }
+  
+  // Initialize other sensors
   readDs18B20Data(true);
+  readDhtData(true);
   
   // Initialize LCD
   lcd.init();
@@ -155,81 +222,102 @@ void setup() {
   lcd.print(F("Initializing..."));
   delay(1000);
 
-  // Connect to WiFi
-  setupWiFi();
-
-  fbManager.ensureAuthenticated();
+  // Initialize ESP-NOW communication
+  espNowComm.initialize();
 
   // Display ready message
   lcd.clear();
   lcd.setCursor(0, 0);
   lcd.print(F("System Ready"));
   
-  Serial.println(F("System Ready"));
-  // Set up the Task Watchdog Timer (TWDT)
-    esp_task_wdt_init(WDT_TIMEOUT_SEC, true); // true = enable automatic reboot on timeout
-    esp_task_wdt_add(NULL); // Add the current running task (main loop) to the watchdog list
-
-    Serial.printf("WDT Enabled with %d second timeout.\n", WDT_TIMEOUT_SEC);
+  Debug::systemReady();
+  
+  Debug::serialHelp();
 }
 
 void loop() {
-    // Check and reconnect WiFi if needed (every 10 seconds)
-    if (millis() - lastWifiCheck > WIFI_CHECK_INTERVAL) {
-        checkAndReconnectWiFi();
-        lastWifiCheck = millis();
-    }
- 
+    // Process any serial commands
+    processSerialCommands();
+  
     // Check if it's time to send data
-    if (wifiConnected && (millis() - lastSendTime > SEND_INTERVAL || lastSendTime == 0)) {
+    if (millis() - lastSendTime > SEND_INTERVAL || lastSendTime == 0) {
         lastSendTime = millis();
 
-        // Add delay before sensor reading (DHT sensors need time between reads)
-        delay(2000); // 2 second delay between readings
+        // Simple sensor reading - read all sensors every 60 seconds
+        Serial.println("📊 Reading all sensors...");
+        delay(2000); // 2 second delay before sensor reading
         
         DhtData dht = readDhtData();
         float ds_temp = readDs18B20Data();
         int soil = readSoilMoistureData();
         unsigned long currentTimestamp = getCurrentTime();
         
-        // Format sensor data with validation
-        // More realistic validation ranges
-        bool dht11Valid = !isnan(dht.t11) && !isnan(dht.h11) && 
-                          dht.t11 >= -10 && dht.t11 <= 60 && 
-                          dht.h11 >= 0 && dht.h11 <= 100 &&
-                          dht.t11 < 100 && dht.h11 < 500; // Filter out extreme errors
+        // Update AHT21 status for heating detection (keeping this useful feature)
+        if (!isnan(dht.aht_temp)) {
+            updateAHT21Status(dht.aht_temp);
+        }
         
-        bool dht22Valid = !isnan(dht.t22) && !isnan(dht.h22) && 
-                          dht.t22 >= -40 && dht.t22 <= 100 && 
-                          dht.h22 >= 0 && dht.h22 <= 100 &&
-                          dht.t22 < 200 && dht.h22 < 500; // Filter out extreme errors
+        // Read ENS160 data using improved pointer-based approach
+        uint16_t ens_tvoc = 0, ens_eco2 = 0;
+        uint8_t ens_aqi = 0;
+        
+        // Only try to read ENS160 data if sensor was successfully initialized
+        if (ens160Available && activeEns160 != nullptr) {
+            if (activeEns160->update() == RESULT_OK && activeEns160->hasNewData()) {
+                ens_aqi = (uint8_t)activeEns160->getAirQualityIndex_UBA();
+                ens_tvoc = activeEns160->getTvoc();
+                ens_eco2 = activeEns160->getEco2();
+                dht.ens_aqi = ens_aqi;
+                dht.ens_tvoc = ens_tvoc;
+                dht.ens_eco2 = ens_eco2;
+            }
+        } else {
+            // Sensor not connected, set default values
+            dht.ens_aqi = 0;
+            dht.ens_tvoc = 0;
+            dht.ens_eco2 = 0;
+        }
+        
+        // Format sensor data with validation
+        bool ahtValid = !isnan(dht.aht_temp) && !isnan(dht.aht_humidity) && 
+                        dht.aht_temp >= -40 && dht.aht_temp <= 85 && 
+                        dht.aht_humidity >= 0 && dht.aht_humidity <= 100 &&
+                        dht.aht_temp < 200 && dht.aht_humidity < 500; // Filter out extreme errors
+        
+        bool dht22Valid = !isnan(dht.dht22_temp) && !isnan(dht.dht22_humidity) && 
+                          dht.dht22_temp >= -40 && dht.dht22_temp <= 100 && 
+                          dht.dht22_humidity >= 0 && dht.dht22_humidity <= 100 &&
+                          dht.dht22_temp < 200 && dht.dht22_humidity < 500; // Filter out extreme errors
 
-        // Display on LCD - show main sensor (DHT22 if valid, otherwise DHT11)
+        bool ensValid = (ens_tvoc > 0 && ens_tvoc < 60000) && 
+                        (ens_eco2 > 0 && ens_eco2 < 60000);
+
+        // Display on LCD - show main sensor (AHT21 if valid, otherwise DHT22)
         lcd.clear();
         lcd.setCursor(0, 0);
         
-        if (dht22Valid) {
+        if (ahtValid) {
           lcd.print(F("T:"));
-          lcd.print(dht.t22, 1);
+          lcd.print(dht.aht_temp, 1);
           lcd.print(F("C H:"));
-          lcd.print(dht.h22, 0);
+          lcd.print(dht.aht_humidity, 0);
           lcd.print(F("%"));
-        } else if (dht11Valid) {
+        } else if (dht22Valid) {
           lcd.print(F("T:"));
-          lcd.print(dht.t11, 1);
+          lcd.print(dht.dht22_temp, 1);
           lcd.print(F("C H:"));
-          lcd.print(dht.h11, 0);
+          lcd.print(dht.dht22_humidity, 0);
           lcd.print(F("%"));
         } else {
           lcd.print(F("T:ERR H:ERR%"));
         }
 
-        // Update bottom line with WiFi status and soil data
+        // Update bottom line with ESP-NOW status and soil data
         lcd.setCursor(0, 1);
-        if (wifiConnected) {
-          lcd.print(F("WiFi:OK S:"));
+        if (espNowComm.isInitialized()) {
+          lcd.print(F("ESPNOW:OK S:"));
         } else {
-          lcd.print(F("WiFi:NO S:"));
+          lcd.print(F("ESPNOW:NO S:"));
         }
         lcd.print(soil);
         lcd.print(F("% DS:"));
@@ -237,49 +325,59 @@ void loop() {
         lcd.print(F("C"));
 
         // Serial output
-        if (dht11Valid) {
-          Serial.print(F("DHT11: "));
-          Serial.print(dht.t11, 1);
-          Serial.print(F("C H: "));
-          Serial.print(dht.h11, 0);
-          Serial.println(F("%"));
-        } else {
-          Serial.println(F("DHT11: ERR"));
-        }
-        
-        if (dht22Valid) {
-          Serial.print(F("DHT22: "));
-          Serial.print(dht.t22, 1);
-          Serial.print(F("C H: "));
-          Serial.print(dht.h22, 0);
-          Serial.println(F("%"));
-        } else {
-          Serial.println(F("DHT22: ERR"));
-        }
+        Debug::aht21Data(dht.aht_temp, dht.aht_humidity, ahtValid);
+        Debug::dht22Data(dht.dht22_temp, dht.dht22_humidity, dht22Valid);
+        Debug::ens160Data(dht.ens_tvoc, dht.ens_eco2, dht.ens_aqi, ensValid);
         
         Serial.print(F("DS:   "));
         Serial.print(ds_temp, 1);
         Serial.print(F("C Soil:"));
         Serial.print(soil);
-        Serial.print(F("% WiFi:"));
-        Serial.println(wifiConnected ? F("OK") : F("NO"));
-
+        Serial.print(F("% ESPNOW:"));
+        Serial.println(espNowComm.isInitialized() ? F("OK") : F("NO"));
+        
         // Create JSON payload
         String payload = createDataPayload(dht, ds_temp, soil, currentTimestamp);
 
-        // Send data to Firebase
-        if (wifiConnected && fbManager.sendData(payload, currentTimestamp)) {
-          Serial.println(F("Data sent to Firebase successfully!"));
-        } else if (!wifiConnected) {
-          Serial.println(F("WiFi not connected - data not sent"));
+
+        
+        // Send data to ESP32#2 via ESP-NOW
+        bool dataSent = false;
+        // ESP-NOW works independently of WiFi, no connection required
+        unsigned long sendStartTime = millis();
+        const unsigned long ESPNOW_TIMEOUT = 10000; // 10 second timeout
+        
+        // Run ESP-NOW operation with timeout
+        bool timeoutOccurred = false;
+        while ((millis() - sendStartTime < ESPNOW_TIMEOUT) && !timeoutOccurred) {
+            dataSent = espNowComm.sendSensorData(payload, currentTimestamp);
+            unsigned long elapsed = millis() - sendStartTime;
+            
+            if (elapsed > ESPNOW_TIMEOUT) {
+                timeoutOccurred = true;
+                Serial.println("ESP-NOW timeout occurred");
+                break;
+            }
+            
+            if (dataSent || timeoutOccurred) break;
+            
+            // Small delay to prevent tight loop
+            delay(100);
+        }
+        
+        unsigned long sendDuration = millis() - sendStartTime;
+        Serial.printf("ESP-NOW send duration: %lu ms\n", sendDuration);
+        
+        if (dataSent && !timeoutOccurred) {
+            Serial.println("ESP-NOW data sent successfully");
+        } else if (timeoutOccurred) {
+            Serial.println("ESP-NOW timeout occurred");
         } else {
-          Serial.println(F("Failed to send data to Firebase."));
+            Serial.println("ESP-NOW send failed");
         }
 
-        Serial.println(F("------------------"));
+        Debug::separator();
     }
 
-    // At the end of every successful loop iteration, reset the WDT
-    esp_task_wdt_reset();
     delay(3500); // Wait for the next reading
 }
