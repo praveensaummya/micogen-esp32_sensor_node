@@ -204,11 +204,11 @@ void Debug::sensorError(const char* sensorName) {
 }
 
 void Debug::serialHelp() {
-    Serial.println(F("\nWiFi Troubleshooting Commands:"));
-    Serial.println(F("  Type 'wifi'  - Run WiFi diagnostic"));
-    Serial.println(F("  Type 'reset' - Reset WiFi connection"));
-    Serial.println(F("  Type 'status'- Show WiFi status"));
-    Serial.println(F("  Type 'help'  - Show available commands"));
+    Serial.println(F("\nAvailable Commands:"));
+    Serial.println(F("  Type 'status' - Show ESP-NOW communication status"));
+    Serial.println(F("  Type 'aht21'  - Show AHT21 status and heating info"));
+    Serial.println(F("  Type 'cool'   - Power cycle AHT21 to prevent heating"));
+    Serial.println(F("  Type 'help'   - Show available commands"));
 }
 
 void Debug::wifiDiagnosticHeader() {

@@ -347,19 +347,28 @@ void loop() {
         unsigned long sendStartTime = millis();
         const unsigned long ESPNOW_TIMEOUT = 10000; // 10 second timeout
         
+        // Print start message only once
+        Serial.print("Attempting ESP-NOW transmission");
+        
         // Run ESP-NOW operation with timeout
         bool timeoutOccurred = false;
         while ((millis() - sendStartTime < ESPNOW_TIMEOUT) && !timeoutOccurred) {
             dataSent = espNowComm.sendSensorData(payload, currentTimestamp);
             unsigned long elapsed = millis() - sendStartTime;
             
+            // Add dots for each attempt to show progress
+            Serial.print(".");
+            
             if (elapsed > ESPNOW_TIMEOUT) {
                 timeoutOccurred = true;
-                Serial.println("ESP-NOW timeout occurred");
+                Serial.println(" - timeout");
                 break;
             }
             
-            if (dataSent || timeoutOccurred) break;
+            if (dataSent || timeoutOccurred) {
+                Serial.println(" - done");
+                break;
+            }
             
             // Small delay to prevent tight loop
             delay(100);
@@ -368,12 +377,12 @@ void loop() {
         unsigned long sendDuration = millis() - sendStartTime;
         Serial.printf("ESP-NOW send duration: %lu ms\n", sendDuration);
         
-        if (dataSent && !timeoutOccurred) {
-            Serial.println("ESP-NOW data sent successfully");
+        if (dataSent) {
+            Serial.println("✅ ESP-NOW transmission successful");
         } else if (timeoutOccurred) {
-            Serial.println("ESP-NOW timeout occurred");
+            Serial.println("⏰ ESP-NOW transmission timed out");
         } else {
-            Serial.println("ESP-NOW send failed");
+            Serial.println("❌ ESP-NOW transmission failed");
         }
 
         Debug::separator();

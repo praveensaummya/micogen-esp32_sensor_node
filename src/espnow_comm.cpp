@@ -1,7 +1,7 @@
 #include "espnow_comm.h"
 #include <ArduinoJson.h>
 
-ESPNOWComm::ESPNOWComm() : _initialized(false) {
+ESPNOWComm::ESPNOWComm() : _initialized(false), _errorLogged(false) {
     // Convert MAC address from string format to byte array
     String macString = String(ESP32_2_MAC);
     int macValues[6];
@@ -54,6 +54,7 @@ bool ESPNOWComm::initialize() {
     }
     
     _initialized = true;
+    _errorLogged = false; // Reset error logging state
     Serial.println("ESP-NOW initialized successfully");
     printPeerInfo();
     
@@ -67,7 +68,11 @@ void ESPNOWComm::OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t statu
 
 bool ESPNOWComm::sendSensorData(const String& jsonPayload, unsigned long timestamp) {
     if (!_initialized) {
-        Serial.println("ESP-NOW not initialized");
+        // Only print error message once
+        if (!_errorLogged) {
+            Serial.println("ESP-NOW not initialized - please check ESP32#2 is running and MAC address is correct");
+            _errorLogged = true;
+        }
         return false;
     }
     

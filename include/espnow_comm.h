@@ -24,6 +24,7 @@ private:
     uint8_t _broadcastAddress[6];
     sensor_data_t _sensorData;
     bool _initialized;
+    bool _errorLogged; // Track if initialization error was already logged
     
     // Callback function for sending data
     static void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status);
