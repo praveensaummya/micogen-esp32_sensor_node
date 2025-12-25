@@ -41,17 +41,12 @@ extern bool ens160Available;
 // --- FUNCTION DECLARATIONS ---
 DhtData readDhtData(bool isSetup = false);
 float readDs18B20Data(bool isSetup = false);
+float readLDRData(bool isSetup = false);
+int getLDRRawValue();
+int getLDRDigitalValue();
+void getAllLDRData(float* lightPercentage, int* rawValue, int* digitalValue);
 int readSoilMoistureData();
 bool initializeENS160();
-
-
-
-
-
-
-
-
-
 
 // Data structures - using DhtData from data_payload.h
 
@@ -156,12 +151,6 @@ void processSerialCommands() {
     }
 }
 
-
-
-
-
-
-
 // --- AHT21 Heating Detection Function (keeping this useful feature) ---
 void updateAHT21Status(float temperature) {
     unsigned long currentTime = millis();
@@ -211,6 +200,7 @@ void setup() {
   // Initialize other sensors
   readDs18B20Data(true);
   readDhtData(true);
+  readLDRData(true); // Initialize LDR sensor
   
   // Initialize LCD
   lcd.init();
@@ -244,12 +234,13 @@ void loop() {
         lastSendTime = millis();
 
         // Simple sensor reading - read all sensors every 60 seconds
-        Serial.println("📊 Reading all sensors...");
+        Serial.println(" Reading all sensors...");
         delay(2000); // 2 second delay before sensor reading
         
         DhtData dht = readDhtData();
         float ds_temp = readDs18B20Data();
         int soil = readSoilMoistureData();
+        float ldr_light = readLDRData(); // Read LDR sensor data
         unsigned long currentTimestamp = getCurrentTime();
         
         // Update AHT21 status for heating detection (keeping this useful feature)
@@ -278,6 +269,11 @@ void loop() {
             dht.ens_eco2 = 0;
         }
         
+        // Set LDR data (get actual values from LDR sensor)
+        dht.ldr_light_percentage = ldr_light;
+        dht.ldr_raw_value = getLDRRawValue();
+        dht.ldr_digital_value = getLDRDigitalValue();
+        
         // Format sensor data with validation
         bool ahtValid = !isnan(dht.aht_temp) && !isnan(dht.aht_humidity) && 
                         dht.aht_temp >= -40 && dht.aht_temp <= 85 && 
@@ -299,13 +295,13 @@ void loop() {
         if (ahtValid) {
           lcd.print(F("T:"));
           lcd.print(dht.aht_temp, 1);
-          lcd.print(F("C H:"));
+          lcd.print(F("°C H:"));
           lcd.print(dht.aht_humidity, 0);
           lcd.print(F("%"));
         } else if (dht22Valid) {
           lcd.print(F("T:"));
           lcd.print(dht.dht22_temp, 1);
-          lcd.print(F("C H:"));
+          lcd.print(F("°C H:"));
           lcd.print(dht.dht22_humidity, 0);
           lcd.print(F("%"));
         } else {
@@ -320,18 +316,19 @@ void loop() {
           lcd.print(F("ESPNOW:NO S:"));
         }
         lcd.print(soil);
-        lcd.print(F("% DS:"));
-        lcd.print(ds_temp, 1);
-        lcd.print(F("C"));
+        lcd.print(F("% L:"));
+        lcd.print((int)dht.ldr_light_percentage);
+        lcd.print(F("%"));
 
         // Serial output
         Debug::aht21Data(dht.aht_temp, dht.aht_humidity, ahtValid);
         Debug::dht22Data(dht.dht22_temp, dht.dht22_humidity, dht22Valid);
         Debug::ens160Data(dht.ens_tvoc, dht.ens_eco2, dht.ens_aqi, ensValid);
+        Debug::ldrData(dht.ldr_light_percentage, dht.ldr_raw_value, dht.ldr_digital_value, true);
         
-        Serial.print(F("DS:   "));
+        Serial.print(F("\nDS: "));
         Serial.print(ds_temp, 1);
-        Serial.print(F("C Soil:"));
+        Serial.print(F("°C Soil:"));
         Serial.print(soil);
         Serial.print(F("% ESPNOW:"));
         Serial.println(espNowComm.isInitialized() ? F("OK") : F("NO"));
@@ -375,14 +372,14 @@ void loop() {
         }
         
         unsigned long sendDuration = millis() - sendStartTime;
-        Serial.printf("ESP-NOW send duration: %lu ms\n", sendDuration);
+        Serial.printf("\n ESP-NOW send duration: %lu ms\n", sendDuration);
         
         if (dataSent) {
-            Serial.println("✅ ESP-NOW transmission successful");
+            Serial.println(" ESP-NOW transmission successful");
         } else if (timeoutOccurred) {
-            Serial.println("⏰ ESP-NOW transmission timed out");
+            Serial.println(" ESP-NOW transmission timed out");
         } else {
-            Serial.println("❌ ESP-NOW transmission failed");
+            Serial.println(" ESP-NOW transmission failed");
         }
 
         Debug::separator();

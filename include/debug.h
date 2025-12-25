@@ -61,6 +61,7 @@ public:
     static void ens160Data(uint16_t tvoc, uint16_t eco2, uint8_t aqi, bool valid);
     static void ds18b20Data(float temp, bool valid);
     static void soilMoistureData(int percentage, bool valid);
+    static void ldrData(float lightPercentage, int rawValue, int digitalValue, bool valid);
     static void sensorError(const char* sensorName);
     
     // WiFi troubleshooting commands

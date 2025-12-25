@@ -48,6 +48,11 @@ String createDataPayload(
     if (dht.ens_tvoc > 0) {
         doc["tvoc"] = dht.ens_tvoc;
     }
+    
+    // LDR light sensor data
+    doc["lightIntensity"] = dht.ldr_light_percentage;
+    doc["ldrRawValue"] = dht.ldr_raw_value;
+    doc["ldrDigitalValue"] = dht.ldr_digital_value;
 
     String payload;
     serializeJson(doc, payload);

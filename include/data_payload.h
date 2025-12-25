@@ -33,6 +33,9 @@ struct DhtData {
   uint16_t ens_tvoc;             // Total Volatile Organic Compounds
   uint16_t ens_eco2;             // Equivalent CO2
   uint8_t ens_aqi;               // Air Quality Index
+  float ldr_light_percentage;    // LDR light intensity percentage (0-100%)
+  int ldr_raw_value;             // LDR raw ADC value (0-4095)
+  int ldr_digital_value;         // LDR digital output (0/1)
 };
 
 // New sensor reading functions

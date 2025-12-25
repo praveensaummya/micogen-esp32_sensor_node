@@ -199,6 +199,15 @@ void Debug::soilMoistureData(int percentage, bool valid) {
     Serial.print(F("%"));
 }
 
+void Debug::ldrData(float lightPercentage, int rawValue, int digitalValue, bool valid) {
+    Serial.print(F(" LDR:"));
+    Serial.print(lightPercentage, 0);
+    Serial.print(F("% Raw:"));
+    Serial.print(rawValue);
+    Serial.print(F(" Dig:"));
+    Serial.print(digitalValue);
+}
+
 void Debug::sensorError(const char* sensorName) {
     Serial.printf("%s: ERR\n", sensorName);
 }
