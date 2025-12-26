@@ -28,8 +28,14 @@ void SerialHandler::showStatus() const {
     
     if (receivedData) {
         Serial.println("\n--- Latest Sensor Readings ---");
-        Serial.printf("Temperature: %.1f°C\n", receivedData->temperature);
-        Serial.printf("Humidity: %.1f%%\n", receivedData->humidity);
+        Serial.printf("AHT21 Temperature: %.1f°C %s\n", receivedData->aht21_temperature,
+                      receivedData->aht21_valid ? "✓" : "❌");
+        Serial.printf("AHT21 Humidity: %.1f%% %s\n", receivedData->aht21_humidity,
+                      receivedData->aht21_valid ? "✓" : "❌");
+        Serial.printf("DHT22 Temperature: %.1f°C %s\n", receivedData->dht22_temperature,
+                      receivedData->dht22_valid ? "✓" : "❌");
+        Serial.printf("DHT22 Humidity: %.1f%% %s\n", receivedData->dht22_humidity,
+                      receivedData->dht22_valid ? "✓" : "❌");
         Serial.printf("Soil Moisture: %.1f%%\n", receivedData->soil_moisture);
         Serial.printf("DS18B20: %.1f°C\n", receivedData->ds18b20_temp);
         Serial.printf("ENS160 TVOC: %d\n", receivedData->ens_tvoc);
@@ -64,8 +70,12 @@ void SerialHandler::showTestData() {
     Serial.println("🧪 Testing data processing with sample data...");
     
     // Populate test data
-    receivedData->temperature = 22.5;
-    receivedData->humidity = 65.0;
+    receivedData->aht21_temperature = 22.5;
+    receivedData->aht21_humidity = 65.0;
+    receivedData->aht21_valid = true;
+    receivedData->dht22_temperature = 22.3;
+    receivedData->dht22_humidity = 64.8;
+    receivedData->dht22_valid = true;
     receivedData->soil_moisture = 55.0;
     receivedData->ds18b20_temp = 22.1;
     receivedData->ens_tvoc = 120;

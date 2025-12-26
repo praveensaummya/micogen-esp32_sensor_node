@@ -100,9 +100,14 @@ bool ESPNOWComm::sendSensorData(const sensor_data_t& sensorData) {
     
     if (result == ESP_OK) {
         Serial.println("ESP-NOW data sent successfully");
-        Serial.printf("Sent: Temp=%.1f, Humidity=%.1f, Soil=%d, DS18B20=%.1f, TVOC=%d, eCO2=%d, AQI=%d, LDR=%.1f%%\n",
-                     sensorData.temperature, sensorData.humidity, (int)sensorData.soil_moisture,
-                     sensorData.ds18b20_temp, sensorData.ens_tvoc, sensorData.ens_eco2,
+        Serial.printf("AHT21: T=%.1f°C, H=%.1f%% %s | DHT22: T=%.1f°C, H=%.1f%% %s\n",
+                     sensorData.aht21_temperature, sensorData.aht21_humidity,
+                     sensorData.aht21_valid ? "OK" : "ERR",
+                     sensorData.dht22_temperature, sensorData.dht22_humidity,
+                     sensorData.dht22_valid ? "OK" : "ERR");
+        Serial.printf("Other: Soil=%d%%, DS18B20=%.1f°C, TVOC=%d, eCO2=%d, AQI=%d, LDR=%.1f%%\n",
+                     (int)sensorData.soil_moisture, sensorData.ds18b20_temp,
+                     sensorData.ens_tvoc, sensorData.ens_eco2,
                      sensorData.ens_aqi, sensorData.ldr_light_percentage);
         return true;
     } else {

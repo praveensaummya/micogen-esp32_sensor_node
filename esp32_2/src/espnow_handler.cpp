@@ -21,8 +21,14 @@ void ESPNowHandler::onDataReceived(const uint8_t* mac, const uint8_t* incomingDa
             
             Serial.println("✅ Sensor data successfully received!");
             Serial.printf("  Timestamp: %lu\n", g_receivedData->timestamp);
-            Serial.printf("  Temperature: %.1f°C\n", g_receivedData->temperature);
-            Serial.printf("  Humidity: %.1f%%\n", g_receivedData->humidity);
+            Serial.printf("  AHT21 Temperature: %.1f°C %s\n", g_receivedData->aht21_temperature, 
+                          g_receivedData->aht21_valid ? "✓" : "❌");
+            Serial.printf("  AHT21 Humidity: %.1f%% %s\n", g_receivedData->aht21_humidity,
+                          g_receivedData->aht21_valid ? "✓" : "❌");
+            Serial.printf("  DHT22 Temperature: %.1f°C %s\n", g_receivedData->dht22_temperature,
+                          g_receivedData->dht22_valid ? "✓" : "❌");
+            Serial.printf("  DHT22 Humidity: %.1f%% %s\n", g_receivedData->dht22_humidity,
+                          g_receivedData->dht22_valid ? "✓" : "❌");
             Serial.printf("  Soil Moisture: %.1f%%\n", g_receivedData->soil_moisture);
             Serial.printf("  DS18B20 Temp: %.1f°C\n", g_receivedData->ds18b20_temp);
             Serial.printf("  ENS160 TVOC: %d\n", g_receivedData->ens_tvoc);

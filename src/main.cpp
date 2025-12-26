@@ -337,18 +337,17 @@ void loop() {
         memset(&sensorData, 0, sizeof(sensorData));
         sensorData.timestamp = currentTimestamp;
         
-        // Use AHT21 data if valid, otherwise use DHT22 data
-        if (ahtValid) {
-            sensorData.temperature = dht.aht_temp;
-            sensorData.humidity = dht.aht_humidity;
-        } else if (dht22Valid) {
-            sensorData.temperature = dht.dht22_temp;
-            sensorData.humidity = dht.dht22_humidity;
-        } else {
-            sensorData.temperature = -999.0f; // Invalid value
-            sensorData.humidity = -999.0f;
-        }
+        // Populate AHT21 sensor data
+        sensorData.aht21_temperature = dht.aht_temp;
+        sensorData.aht21_humidity = dht.aht_humidity;
+        sensorData.aht21_valid = ahtValid;
         
+        // Populate DHT22 sensor data
+        sensorData.dht22_temperature = dht.dht22_temp;
+        sensorData.dht22_humidity = dht.dht22_humidity;
+        sensorData.dht22_valid = dht22Valid;
+        
+        // Populate other sensor data
         sensorData.soil_moisture = (float)soil;
         sensorData.ds18b20_temp = ds_temp;
         sensorData.ens_tvoc = ens_tvoc;

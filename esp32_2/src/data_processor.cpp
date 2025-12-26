@@ -30,13 +30,13 @@ bool DataProcessor::validateLDRDigital(int ldrDigital) const {
 float DataProcessor::calculateGrowingConditionsScore(const sensor_data_t& data) const {
     float score = 0.0f;
     
-    // Temperature contribution (40 points max)
-    if (data.temperature >= OPTIMAL_TEMP_MIN && data.temperature <= OPTIMAL_TEMP_MAX) {
+    // Temperature contribution (40 points max) - using AHT21 as primary sensor
+    if (data.aht21_valid && data.aht21_temperature >= OPTIMAL_TEMP_MIN && data.aht21_temperature <= OPTIMAL_TEMP_MAX) {
         score += 40.0f;
     }
     
-    // Humidity contribution (40 points max)
-    if (data.humidity >= OPTIMAL_HUMIDITY_MIN && data.humidity <= OPTIMAL_HUMIDITY_MAX) {
+    // Humidity contribution (40 points max) - using AHT21 as primary sensor
+    if (data.aht21_valid && data.aht21_humidity >= OPTIMAL_HUMIDITY_MIN && data.aht21_humidity <= OPTIMAL_HUMIDITY_MAX) {
         score += 40.0f;
     }
     
@@ -68,15 +68,27 @@ bool DataProcessor::processData(const sensor_data_t& data) {
 bool DataProcessor::validateData(const sensor_data_t& data) const {
     bool allValid = true;
     
-    // Temperature validation
-    if (!validateTemperature(data.temperature)) {
-        Serial.println("⚠️  Temperature reading seems invalid");
+    // AHT21 Temperature validation
+    if (data.aht21_valid && !validateTemperature(data.aht21_temperature)) {
+        Serial.println("⚠️  AHT21 Temperature reading seems invalid");
         allValid = false;
     }
     
-    // Humidity validation
-    if (!validateHumidity(data.humidity)) {
-        Serial.println("⚠️  Humidity reading seems invalid");
+    // AHT21 Humidity validation
+    if (data.aht21_valid && !validateHumidity(data.aht21_humidity)) {
+        Serial.println("⚠️  AHT21 Humidity reading seems invalid");
+        allValid = false;
+    }
+    
+    // DHT22 Temperature validation
+    if (data.dht22_valid && !validateTemperature(data.dht22_temperature)) {
+        Serial.println("⚠️  DHT22 Temperature reading seems invalid");
+        allValid = false;
+    }
+    
+    // DHT22 Humidity validation
+    if (data.dht22_valid && !validateHumidity(data.dht22_humidity)) {
+        Serial.println("⚠️  DHT22 Humidity reading seems invalid");
         allValid = false;
     }
     
@@ -126,14 +138,26 @@ bool DataProcessor::isSoilMoistureOptimal(float soil) const {
 String DataProcessor::getValidationReport(const sensor_data_t& data) const {
     String report = "=== SENSOR DATA VALIDATION REPORT ===\n";
     
-    report += "Temperature: " + String(data.temperature, 1) + "°C ";
-    report += validateTemperature(data.temperature) ? "✓" : "❌";
-    report += isTemperatureOptimal(data.temperature) ? " (Optimal)" : " (Suboptimal)";
+    // AHT21 Sensor Data
+    report += "AHT21 Temperature: " + String(data.aht21_temperature, 1) + "°C ";
+    report += (data.aht21_valid && validateTemperature(data.aht21_temperature)) ? "✓" : "❌";
+    report += (data.aht21_valid && isTemperatureOptimal(data.aht21_temperature)) ? " (Optimal)" : " (Suboptimal)";
     report += "\n";
     
-    report += "Humidity: " + String(data.humidity, 1) + "% ";
-    report += validateHumidity(data.humidity) ? "✓" : "❌";
-    report += isHumidityOptimal(data.humidity) ? " (Optimal)" : " (Suboptimal)";
+    report += "AHT21 Humidity: " + String(data.aht21_humidity, 1) + "% ";
+    report += (data.aht21_valid && validateHumidity(data.aht21_humidity)) ? "✓" : "❌";
+    report += (data.aht21_valid && isHumidityOptimal(data.aht21_humidity)) ? " (Optimal)" : " (Suboptimal)";
+    report += "\n";
+    
+    // DHT22 Sensor Data
+    report += "DHT22 Temperature: " + String(data.dht22_temperature, 1) + "°C ";
+    report += (data.dht22_valid && validateTemperature(data.dht22_temperature)) ? "✓" : "❌";
+    report += (data.dht22_valid && isTemperatureOptimal(data.dht22_temperature)) ? " (Optimal)" : " (Suboptimal)";
+    report += "\n";
+    
+    report += "DHT22 Humidity: " + String(data.dht22_humidity, 1) + "% ";
+    report += (data.dht22_valid && validateHumidity(data.dht22_humidity)) ? "✓" : "❌";
+    report += (data.dht22_valid && isHumidityOptimal(data.dht22_humidity)) ? " (Optimal)" : " (Suboptimal)";
     report += "\n";
     
     report += "Soil Moisture: " + String(data.soil_moisture, 1) + "% ";

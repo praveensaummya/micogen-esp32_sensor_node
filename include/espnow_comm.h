@@ -9,8 +9,15 @@
 // Structure to match the data format expected by ESP32#2
 typedef struct sensor_data_struct {
     unsigned long timestamp;
-    float temperature;
-    float humidity;
+    // AHT21 sensor data
+    float aht21_temperature;
+    float aht21_humidity;
+    bool aht21_valid;
+    // DHT22 sensor data
+    float dht22_temperature;
+    float dht22_humidity;
+    bool dht22_valid;
+    // Other sensors
     float soil_moisture;
     float ds18b20_temp;
     uint16_t ens_tvoc;
