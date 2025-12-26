@@ -16,21 +16,20 @@ typedef struct sensor_data_struct {
     uint16_t ens_tvoc;
     uint16_t ens_eco2;
     uint8_t ens_aqi;
+    float ldr_light_percentage;    // LDR light intensity percentage (0-100%)
+    int ldr_raw_value;             // LDR raw ADC value (0-4095)
+    int ldr_digital_value;         // LDR digital output (0/1)
     char status[20]; // Status message
 } sensor_data_t;
 
 class ESPNOWComm {
 private:
     uint8_t _broadcastAddress[6];
-    sensor_data_t _sensorData;
     bool _initialized;
     bool _errorLogged; // Track if initialization error was already logged
     
     // Callback function for sending data
     static void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status);
-    
-    // Convert JSON payload to sensor data structure
-    sensor_data_t parseSensorData(const String& jsonPayload, unsigned long timestamp);
 
 public:
     ESPNOWComm();
@@ -38,8 +37,8 @@ public:
     // Initialize ESP-NOW communication
     bool initialize();
     
-    // Send sensor data via ESP-NOW
-    bool sendSensorData(const String& jsonPayload, unsigned long timestamp);
+    // Send sensor data via ESP-NOW (direct binary transmission)
+    bool sendSensorData(const sensor_data_t& sensorData);
     
     // Check if ESP-NOW is initialized
     bool isInitialized() const { return _initialized; }

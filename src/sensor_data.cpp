@@ -2,7 +2,6 @@
 #include "config.h"
 #include <AHTxx.h>
 #include <WiFi.h>
-#include <ArduinoJson.h>
 #include <DHT.h>
 // --- EXTERN DECLARATIONS ---
 extern AHTxx aht20;

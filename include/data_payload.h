@@ -2,7 +2,6 @@
 #define DATA_PAYLOAD_H
 
 #include <Arduino.h>
-#include <ArduinoJson.h>
 
 // Improved sensor data structures matching sample file
 struct AHT21Data {

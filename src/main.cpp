@@ -8,13 +8,12 @@
 #include <AHTxx.h>
 #include <ScioSense_ENS16x.h>
 #include <esp_now.h>
-#include <ArduinoJson.h>
 
 // --- Project Modules ---
 #include "config.h"
 #include "data_payload.h"
-#include "debug.h"
 #include "espnow_comm.h"
+#include "debug.h"
 
 #define ENS160_I2C_ADDRESS 0x52 // ENS160 default I2C address
 
@@ -333,8 +332,32 @@ void loop() {
         Serial.print(F("% ESPNOW:"));
         Serial.println(espNowComm.isInitialized() ? F("OK") : F("NO"));
         
-        // Create JSON payload
-        String payload = createDataPayload(dht, ds_temp, soil, currentTimestamp);
+        // Create sensor_data_t directly (no JSON overhead)
+        sensor_data_t sensorData;
+        memset(&sensorData, 0, sizeof(sensorData));
+        sensorData.timestamp = currentTimestamp;
+        
+        // Use AHT21 data if valid, otherwise use DHT22 data
+        if (ahtValid) {
+            sensorData.temperature = dht.aht_temp;
+            sensorData.humidity = dht.aht_humidity;
+        } else if (dht22Valid) {
+            sensorData.temperature = dht.dht22_temp;
+            sensorData.humidity = dht.dht22_humidity;
+        } else {
+            sensorData.temperature = -999.0f; // Invalid value
+            sensorData.humidity = -999.0f;
+        }
+        
+        sensorData.soil_moisture = (float)soil;
+        sensorData.ds18b20_temp = ds_temp;
+        sensorData.ens_tvoc = ens_tvoc;
+        sensorData.ens_eco2 = ens_eco2;
+        sensorData.ens_aqi = ens_aqi;
+        sensorData.ldr_light_percentage = dht.ldr_light_percentage;
+        sensorData.ldr_raw_value = dht.ldr_raw_value;
+        sensorData.ldr_digital_value = dht.ldr_digital_value;
+        strcpy(sensorData.status, "OK");
 
 
         
@@ -350,7 +373,7 @@ void loop() {
         // Run ESP-NOW operation with timeout
         bool timeoutOccurred = false;
         while ((millis() - sendStartTime < ESPNOW_TIMEOUT) && !timeoutOccurred) {
-            dataSent = espNowComm.sendSensorData(payload, currentTimestamp);
+            dataSent = espNowComm.sendSensorData(sensorData);
             unsigned long elapsed = millis() - sendStartTime;
             
             // Add dots for each attempt to show progress

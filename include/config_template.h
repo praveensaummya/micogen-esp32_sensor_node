@@ -9,7 +9,7 @@
 
 // --- ESP-NOW CONFIGURATION ---
 // MAC address of ESP32#2 that will receive sensor data and store in SD card/Firestore
-#define ESP32_2_MAC "XX:XX:XX:XX:XX:XX" // Replace with actual MAC address of ESP32#2
+#define ESP32_2_MAC "80:F3:DA:5E:86:B4" // Replace with actual MAC address of ESP32#2
 #define ESPNOW_TIMEOUT_MS 5000 // Timeout for ESP-NOW transmissions
 
 // --- PIN DEFINITIONS ---
