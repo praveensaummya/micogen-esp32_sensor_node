@@ -1,94 +1,161 @@
-// Include required libraries
-#include <WiFi.h>
 #include <esp_now.h>
+#include <esp_wifi.h>
+#include <WiFi.h>
+#include <Adafruit_Sensor.h>
 #include <DHT.h>
- 
-// Define DHT22 parameters
-#define DHTPin 5
-#define DHTType DHT22
- 
-// Create DHT Object
-DHT dht(DHTPin, DHTType);
- 
-// Variables for temperature and humidity
-float temp;
-float humid;
- 
-// Responder MAC Address (Replace with your responders MAC Address)
-uint8_t broadcastAddress[] = {0x24, 0x0A, 0xC4, 0x04, 0xF4, 0x40};
- 
-// Define data structure
+
+// Set your Board ID (ESP32 Sender #1 = BOARD_ID 1, ESP32 Sender #2 = BOARD_ID 2, etc)
+#define BOARD_ID 1
+
+// Digital pin connected to the DHT sensor
+#define DHTPIN 4  
+
+// Uncomment the type of sensor in use:
+//#define DHTTYPE    DHT11     // DHT 11
+#define DHTTYPE    DHT22     // DHT 22 (AM2302)
+//#define DHTTYPE    DHT21     // DHT 21 (AM2301)
+
+DHT dht(DHTPIN, DHTTYPE);
+
+//MAC Address of the receiver 
+uint8_t broadcastAddress[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+//Structure example to send data
+//Must match the receiver structure
 typedef struct struct_message {
-  float a;
-  float b;
+    int id;
+    float temp;
+    float hum;
+    int readingId;
 } struct_message;
- 
-// Create structured data object
-struct_message myData;
- 
-// Register peer
+
 esp_now_peer_info_t peerInfo;
- 
-// Sent data callback function
-void OnDataSent(const uint8_t *macAddr, esp_now_send_status_t status)
-{
-  Serial.print("Last Packet Send Status: ");
+
+//Create a struct_message called myData
+struct_message myData;
+
+unsigned long previousMillis = 0;   // Stores last time temperature was published
+const long interval = 10000;        // Interval at which to publish sensor readings
+
+unsigned int readingId = 0;
+
+// Insert your SSID - This should match the receiver's Access Point SSID
+constexpr char WIFI_SSID[] = "ESP32_RECEIVER";
+
+int32_t getWiFiChannel(const char *ssid) {
+  if (int32_t n = WiFi.scanNetworks()) {
+      for (uint8_t i=0; i<n; i++) {
+          if (!strcmp(ssid, WiFi.SSID(i).c_str())) {
+              return WiFi.channel(i);
+          }
+      }
+  }
+  return 0;
+}
+
+float readDHTTemperature() {
+  // Sensor readings may also be up to 2 seconds 'old' (its a very slow sensor)
+  // Read temperature as Celsius (the default)
+  float t = dht.readTemperature();
+  // Read temperature as Fahrenheit (isFahrenheit = true)
+  //float t = dht.readTemperature(true);
+  // Check if any reads failed and exit early (to try again).
+  if (isnan(t)) {    
+    Serial.println("Failed to read from DHT sensor!");
+    return 0;
+  }
+  else {
+    Serial.println(t);
+    return t;
+  }
+}
+
+float readDHTHumidity() {
+  // Sensor readings may also be up to 2 seconds 'old' (its a very slow sensor)
+  float h = dht.readHumidity();
+  if (isnan(h)) {
+    Serial.println("Failed to read from DHT sensor!");
+    return 0;
+  }
+  else {
+    Serial.println(h);
+    return h;
+  }
+}
+
+// callback when data is sent
+void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status) {
+  Serial.print("\r\nLast Packet Send Status:\t");
   Serial.println(status == ESP_NOW_SEND_SUCCESS ? "Delivery Success" : "Delivery Fail");
 }
  
 void setup() {
- 
-  // Setup Serial monitor
+  //Init Serial Monitor
   Serial.begin(115200);
-  delay(100);
- 
-  // Initiate DHT22
+
   dht.begin();
  
-  // Set ESP32 WiFi mode to Station temporarly
+  // Set device as a Wi-Fi Station and set channel
   WiFi.mode(WIFI_STA);
- 
-  // Initialize ESP-NOW
-  if (esp_now_init() != 0) {
+
+  int32_t channel = getWiFiChannel(WIFI_SSID);
+  
+  if (channel == 0) {
+    Serial.println("ERROR: Could not find ESP32_RECEIVER network!");
+    Serial.println("Make sure receiver is running and ESP32_RECEIVER AP is available");
+    Serial.println("Continuing with default channel 1...");
+    channel = 1;
+  } else {
+    Serial.printf("Found ESP32_RECEIVER on channel %d\n", channel);
+  }
+
+  WiFi.printDiag(Serial); // Uncomment to verify channel number before
+  esp_wifi_set_promiscuous(true);
+  esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+  esp_wifi_set_promiscuous(false);
+  WiFi.printDiag(Serial); // Uncomment to verify channel change after
+
+  // Init ESP-NOW
+  if (esp_now_init() != ESP_OK) {
     Serial.println("Error initializing ESP-NOW");
     return;
   }
- 
-  // Define callback
-  esp_now_register_send_cb(OnDataSent);
- 
- 
+
+  // Once ESPNow is successfully Init, we will register for Send CB to
+  // get the status of Trasnmitted packet
+  esp_now_register_send_cb(esp_now_send_cb_t(OnDataSent));
+  
+  // Register peer
   memcpy(peerInfo.peer_addr, broadcastAddress, 6);
-  peerInfo.channel = 0;
   peerInfo.encrypt = false;
- 
-  if (esp_now_add_peer(&peerInfo) != ESP_OK) {
+  
+  // Add peer        
+  if (esp_now_add_peer(&peerInfo) != ESP_OK){
     Serial.println("Failed to add peer");
     return;
   }
- 
+  
+  Serial.println("ESP-NOW Sender ready on channel " + String(channel));
 }
  
 void loop() {
- 
-  // Read DHT22 module values
-  temp = dht.readTemperature();
-  delay(10);
-  humid = dht.readHumidity();
-  delay(10);
- 
-  Serial.print("Temp: ");
-  Serial.println(temp);
-  Serial.print("Humid: ");
-  Serial.println(humid);
- 
-  // Add to structured data object
-  myData.a = temp;
-  myData.b = humid;
- 
-  // Send data
-  esp_now_send(broadcastAddress, (uint8_t *) &myData, sizeof(myData));
- 
-  // Delay for DHT22 sensor
-  delay(2000);
+  unsigned long currentMillis = millis();
+  if (currentMillis - previousMillis >= interval) {
+    // Save the last time a new reading was published
+    previousMillis = currentMillis;
+    //Set values to send
+    myData.id = BOARD_ID;
+    myData.temp = readDHTTemperature();
+    myData.hum = readDHTHumidity();
+    myData.readingId = readingId++;
+     
+    //Send message via ESP-NOW
+    esp_err_t result = esp_now_send(broadcastAddress, (uint8_t *) &myData, sizeof(myData));
+    if (result == ESP_OK) {
+      Serial.println("Sent with success");
+    }
+    else {
+      Serial.println("Error sending the data");
+    }
+  }
 }

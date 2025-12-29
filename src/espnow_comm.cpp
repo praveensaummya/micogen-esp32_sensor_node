@@ -1,33 +1,100 @@
 #include "espnow_comm.h"
+#include "wifi_channel_scanner.h"
+#include "esp_wifi.h"
 
-ESPNOWComm::ESPNOWComm() : _initialized(false), _errorLogged(false) {
-    // Convert MAC address from string format to byte array
-    String macString = String(ESP32_2_MAC);
-    int macValues[6];
-    int macIndex = 0;
-    
-    // Parse MAC address string
-    char macChars[18];
-    macString.toCharArray(macChars, 18);
-    
-    char* token = strtok(macChars, ":");
-    while (token != nullptr && macIndex < 6) {
-        macValues[macIndex++] = strtol(token, nullptr, 16);
-        token = strtok(nullptr, ":");
+//MAC Address of the receiver 
+uint8_t broadcastAddress[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+//SSID for receiver's Access Point (for channel synchronization)
+constexpr char RECEIVER_SSID[] = "ESP32_RECEIVER";
+
+esp_now_peer_info_t peerInfo;
+
+ESPNOWComm::ESPNOWComm() : _initialized(false), _errorLogged(false), _currentChannel(0) {
+    // Copy broadcast address to class member
+    memcpy(_broadcastAddress, broadcastAddress, 6);
+}
+
+// Static method: Get WiFi channel for a specific SSID (scans all channels)
+int32_t ESPNOWComm::getWiFiChannel(const char* ssid) {
+    Serial.printf("Scanning for SSID: %s\n", ssid);
+    if (int32_t n = WiFi.scanNetworks()) {
+        for (uint8_t i=0; i<n; i++) {
+            if (!strcmp(ssid, WiFi.SSID(i).c_str())) {
+                Serial.printf("Found SSID '%s' on channel %d\n", ssid, WiFi.channel(i));
+                return WiFi.channel(i);
+            }
+        }
     }
-    
-    // Convert to uint8_t array
-    for (int i = 0; i < 6; i++) {
-        _broadcastAddress[i] = (uint8_t)macValues[i];
-    }
+    Serial.printf("WARNING: SSID '%s' not found during scan\n", ssid);
+    return 0;
 }
 
 bool ESPNOWComm::initialize() {
-    Serial.println("Initializing ESP-NOW communication...");
+    Serial.println("Initializing ESP-NOW sender with channel synchronization...");
     
-    // ESP-NOW works independently of WiFi, but we need to set WiFi mode
-    // to STA mode (even without WiFi connection) for ESP-NOW to work
+    // Set device as a Wi-Fi Station
     WiFi.mode(WIFI_STA);
+
+    // Scan for receiver's Access Point to get channel
+    Serial.printf("Scanning for receiver AP: %s\n", RECEIVER_SSID);
+    int32_t channel = getWiFiChannel(RECEIVER_SSID);
+    
+    if (channel == 0) {
+        Serial.println("ERROR: Could not find ESP32_RECEIVER network!");
+        Serial.println("Make sure receiver is running and ESP32_RECEIVER AP is available");
+        Serial.println("Continuing with default channel 1...");
+        channel = 1;
+    } else {
+        Serial.printf("Found ESP32_RECEIVER on channel %d\n", channel);
+    }
+
+    // Set WiFi channel for ESP-NOW
+    esp_wifi_set_promiscuous(true);
+    esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+    esp_wifi_set_promiscuous(false);
+    
+    Serial.printf("ESP-NOW will use channel: %d\n", channel);
+
+    // Init ESP-NOW
+    if (esp_now_init() != ESP_OK) {
+        Serial.println("Error initializing ESP-NOW");
+        return false;
+    }
+
+    // Once ESPNow is successfully Init, we will register for Send CB to
+    // get the status of Transmitted packet
+    esp_now_register_send_cb(esp_now_send_cb_t(OnDataSent));
+    
+    // Register peer
+    memcpy(peerInfo.peer_addr, _broadcastAddress, 6);
+    peerInfo.channel = channel;  // Use the same channel as receiver
+    peerInfo.encrypt = false;
+    
+    // Add peer        
+    if (esp_now_add_peer(&peerInfo) != ESP_OK) {
+        Serial.println("Failed to add peer");
+        return false;
+    }
+    
+    _initialized = true;
+    _currentChannel = channel;
+    Serial.println("ESP-NOW Sender ready on channel " + String(channel));
+    Serial.println("Sender should now be able to communicate with receiver");
+    return true;
+}
+
+bool ESPNOWComm::initializeOnChannel(uint8_t channel) {
+    Serial.println("Initializing ESP-NOW communication on specific channel...");
+    
+    if (channel < 1 || channel > 13) {
+        Serial.printf("❌ Invalid channel %d (must be 1-13)\n", channel);
+        return false;
+    }
+    
+    // Set WiFi mode and channel
+    WiFi.mode(WIFI_STA);
+    WiFi.channel(channel);
     
     // Small delay to ensure WiFi interface is properly initialized
     delay(100);
@@ -41,11 +108,11 @@ bool ESPNOWComm::initialize() {
     // Register callback function
     esp_now_register_send_cb(OnDataSent);
     
-    // Register peer
+    // Register peer with specific channel
     esp_now_peer_info_t peerInfo;
     memset(&peerInfo, 0, sizeof(peerInfo));
     memcpy(peerInfo.peer_addr, _broadcastAddress, 6);
-    peerInfo.channel = 0;  // Use current channel (0 = use current WiFi channel)
+    peerInfo.channel = channel;  // Use specified channel
     peerInfo.encrypt = false; // No encryption
     
     // Add peer with error handling
@@ -72,8 +139,69 @@ bool ESPNOWComm::initialize() {
     
     _initialized = true;
     _errorLogged = false; // Reset error logging state
-    Serial.println("ESP-NOW initialized successfully");
+    _currentChannel = channel;
+    Serial.println("ESP-NOW initialized successfully on specific channel");
+    Serial.printf("📡 ESP-NOW using channel: %d\n", _currentChannel);
     printPeerInfo();
+    
+    return true;
+}
+
+bool ESPNOWComm::switchChannel(uint8_t newChannel) {
+    if (!_initialized) {
+        Serial.println("❌ Cannot switch channel: ESP-NOW not initialized");
+        return false;
+    }
+    
+    if (newChannel < 1 || newChannel > 13) {
+        Serial.printf("❌ Invalid channel %d (must be 1-13)\n", newChannel);
+        return false;
+    }
+    
+    if (newChannel == _currentChannel) {
+        Serial.printf("ℹ️ Already on channel %d\n", newChannel);
+        return true;
+    }
+    
+    Serial.printf("🔄 Switching ESP-NOW from channel %d to channel %d...\n", 
+                 _currentChannel, newChannel);
+    
+    // Remove existing peer
+    esp_err_t delResult = esp_now_del_peer(_broadcastAddress);
+    if (delResult != ESP_OK) {
+        Serial.printf("❌ Failed to remove peer: %d\n", delResult);
+        return false;
+    }
+    
+    // Switch WiFi channel
+    WiFi.channel(newChannel);
+    delay(100);
+    
+    // Add peer with new channel
+    esp_now_peer_info_t peerInfo;
+    memset(&peerInfo, 0, sizeof(peerInfo));
+    memcpy(peerInfo.peer_addr, _broadcastAddress, 6);
+    peerInfo.channel = newChannel;
+    peerInfo.encrypt = false;
+    
+    esp_err_t addResult = esp_now_add_peer(&peerInfo);
+    if (addResult != ESP_OK) {
+        Serial.printf("❌ Failed to add peer on new channel: %d\n", addResult);
+        
+        // Try to restore old channel peer
+        WiFi.channel(_currentChannel);
+        esp_now_peer_info_t oldPeerInfo;
+        memset(&oldPeerInfo, 0, sizeof(oldPeerInfo));
+        memcpy(oldPeerInfo.peer_addr, _broadcastAddress, 6);
+        oldPeerInfo.channel = _currentChannel;
+        oldPeerInfo.encrypt = false;
+        esp_now_add_peer(&oldPeerInfo);
+        
+        return false;
+    }
+    
+    _currentChannel = newChannel;
+    Serial.printf("✅ Successfully switched ESP-NOW to channel %d\n", newChannel);
     
     return true;
 }
@@ -127,5 +255,7 @@ void ESPNOWComm::printPeerInfo() {
     Serial.println();
     Serial.print("Local MAC Address: ");
     Serial.println(WiFi.macAddress());
+    Serial.printf("Current Channel: %d\n", _currentChannel);
+    Serial.printf("WiFi Channel: %d\n", WiFi.channel());
     Serial.println("================================");
 }
