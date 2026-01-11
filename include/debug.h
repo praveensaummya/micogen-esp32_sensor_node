@@ -2,7 +2,6 @@
 #define DEBUG_H
 
 #include <Arduino.h>
-#include <WiFi.h>
 
 // Debug levels
 enum DebugLevel {
@@ -10,8 +9,6 @@ enum DebugLevel {
     DEBUG_INFO = 1,
     DEBUG_VERBOSE = 2
 };
-
-// Forward declarations
 
 // Debug class to handle all debug output
 class Debug {
@@ -26,21 +23,6 @@ public:
     static void systemStart();
     static void systemReady();
     static void watchdogEnabled(int timeout);
-    
-    // WiFi related debug functions
-    static void wifiHardwareStatus(bool isOn);
-    static void wifiScanStart();
-    static void wifiScanResults(int numNetworks);
-    static void wifiNetworkInfo(int index, String ssid, int rssi, bool isTarget);
-    static void wifiStatusInfo(wl_status_t status);
-    static void wifiConnected(String ssid, String ip);
-    static void wifiConnectionFailed();
-    static void wifiReconnectionAttempt(int attempt, int max);
-    static void wifiReconnectionSuccess(String ip);
-    static void wifiReconnectionFailed(int attempt);
-    static void wifiMaxAttemptsReached();
-    static void wifiDisconnected();
-    static void wifiConnectedStatus();
     
     // Sensor initialization
     static void aht20InitStart();
@@ -64,15 +46,9 @@ public:
     static void ldrData(float lightPercentage, int rawValue, int digitalValue, bool valid);
     static void sensorError(const char* sensorName);
     
-    // WiFi troubleshooting commands
+    // Serial commands
     static void serialHelp();
-    static void wifiDiagnosticHeader();
-    static void wifiDiagnosticFooter();
-    static void manualWifiReset();
-    static void manualWifiDiagnostic();
     static void unknownCommand(String command);
-    
-
     
     // General utilities
     static void separator();

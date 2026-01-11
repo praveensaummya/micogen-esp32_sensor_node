@@ -23,79 +23,6 @@ void Debug::watchdogEnabled(int timeout) {
     Serial.printf("WDT Enabled with %d second timeout.\n", timeout);
 }
 
-void Debug::wifiHardwareStatus(bool isOn) {
-    Serial.printf("WiFi hardware status: %s\n", isOn ? "ON" : "OFF");
-}
-
-void Debug::wifiScanStart() {
-    Serial.println(F("Scanning for WiFi networks..."));
-}
-
-void Debug::wifiScanResults(int numNetworks) {
-    Serial.printf("Found %d networks:\n", numNetworks);
-}
-
-void Debug::wifiNetworkInfo(int index, String ssid, int rssi, bool isTarget) {
-    Serial.printf("%d: %s (%d)%s\n", 
-        index, 
-        ssid.c_str(), 
-        rssi,
-        isTarget ? " <-- TARGET NETWORK" : "");
-}
-
-void Debug::wifiStatusInfo(wl_status_t status) {
-    Serial.printf("Current WiFi status: %d (", status);
-    switch (status) {
-        case WL_IDLE_STATUS: Serial.print("IDLE"); break;
-        case WL_NO_SSID_AVAIL: Serial.print("NO SSID AVAIL"); break;
-        case WL_SCAN_COMPLETED: Serial.print("SCAN COMPLETED"); break;
-        case WL_CONNECTED: Serial.print("CONNECTED"); break;
-        case WL_CONNECT_FAILED: Serial.print("CONNECT FAILED"); break;
-        case WL_CONNECTION_LOST: Serial.print("CONNECTION LOST"); break;
-        case WL_DISCONNECTED: Serial.print("DISCONNECTED"); break;
-        default: Serial.print("UNKNOWN"); break;
-    }
-    Serial.println(")");
-}
-
-void Debug::wifiConnected(String ssid, String ip) {
-    Serial.printf("Connected to: %s\n", ssid.c_str());
-    Serial.printf("IP address: %s\n", ip.c_str());
-    Serial.printf("Signal strength (RSSI): %d dBm\n", WiFi.RSSI());
-    Serial.printf("MAC address: %s\n", WiFi.BSSIDstr().c_str());
-}
-
-void Debug::wifiConnectionFailed() {
-    Serial.println(F("\nInitial WiFi connection failed. Will retry automatically."));
-    Serial.println(F("Connection failed - running additional diagnostics:"));
-}
-
-void Debug::wifiReconnectionAttempt(int attempt, int max) {
-    Serial.printf("WiFi reconnection attempt %d/%d...\n", attempt, max);
-}
-
-void Debug::wifiReconnectionSuccess(String ip) {
-    Serial.println(F("WiFi reconnection successful!"));
-    Serial.printf("IP address: %s\n", ip.c_str());
-}
-
-void Debug::wifiReconnectionFailed(int attempt) {
-    Serial.printf("Reconnection attempt %d failed.\n", attempt);
-}
-
-void Debug::wifiMaxAttemptsReached() {
-    Serial.println(F("Max WiFi reconnection attempts reached. Will try again later."));
-    Serial.println(F("Consider manually resetting WiFi or checking network credentials."));
-}
-
-void Debug::wifiDisconnected() {
-    Serial.println(F("WiFi disconnected!"));
-}
-
-void Debug::wifiConnectedStatus() {
-    Serial.println(F("WiFi connected!"));
-}
-
 void Debug::aht20InitStart() {
     Serial.println(F("Initializing AHT20..."));
 }
@@ -214,26 +141,9 @@ void Debug::sensorError(const char* sensorName) {
 
 void Debug::serialHelp() {
     Serial.println(F("\nAvailable Commands:"));
-    Serial.println(F("  Type 'status' - Show ESP-NOW communication status"));
     Serial.println(F("  Type 'aht21'  - Show AHT21 status and heating info"));
     Serial.println(F("  Type 'cool'   - Power cycle AHT21 to prevent heating"));
     Serial.println(F("  Type 'help'   - Show available commands"));
-}
-
-void Debug::wifiDiagnosticHeader() {
-    Serial.println(F("\n=== WiFi Diagnostic ==="));
-}
-
-void Debug::wifiDiagnosticFooter() {
-    Serial.println(F("=== End Diagnostic ===\n"));
-}
-
-void Debug::manualWifiReset() {
-    Serial.println(F("Manual WiFi reset requested..."));
-}
-
-void Debug::manualWifiDiagnostic() {
-    Serial.println(F("Manual WiFi diagnostic requested..."));
 }
 
 void Debug::unknownCommand(String command) {

@@ -1,7 +1,7 @@
 #include "data_payload.h"
 #include "Arduino.h"
 
-// Legacy function - no longer used in simplified ESP-NOW communication
+// Legacy function - no longer used in simplified MQTT communication
 /*
 String createDataPayload(
     const DhtData& dht,

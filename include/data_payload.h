@@ -8,14 +8,14 @@ struct AHT21Data {
   float temperature;
   float humidity;
   bool valid;
-};
+} __attribute__((packed));
 
 struct ENS160Data {
   float tvoc;
   float eco2;
   uint8_t airQuality;
   bool valid;
-};
+} __attribute__((packed));
 
 struct SensorData {
   AHT21Data aht21;
@@ -23,7 +23,7 @@ struct SensorData {
   unsigned long timestamp;
   int batteryLevel;
   int signalStrength;
-};
+} __attribute__((packed));
 
 // Legacy DhtData for backward compatibility
 struct DhtData {
@@ -35,7 +35,7 @@ struct DhtData {
   float ldr_light_percentage;    // LDR light intensity percentage (0-100%)
   int ldr_raw_value;             // LDR raw ADC value (0-4095)
   int ldr_digital_value;         // LDR digital output (0/1)
-};
+} __attribute__((packed));
 
 // New sensor reading functions
 AHT21Data readAHT21();

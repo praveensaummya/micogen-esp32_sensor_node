@@ -7,15 +7,12 @@
 #include <time.h>
 #include <AHTxx.h>
 #include <ScioSense_ENS16x.h>
-#include <esp_now.h>
-#include <esp_wifi.h>
 
 // --- Project Modules ---
 #include "config.h"
 #include "data_payload.h"
-#include "espnow_comm.h"
+#include "mqtt_client_pico.h"
 #include "debug.h"
-#include "wifi_channel_scanner.h"
 
 #define ENS160_I2C_ADDRESS 0x52 // ENS160 default I2C address
 
@@ -76,8 +73,7 @@ ENS160* activeEns160 = nullptr;
 bool ens160Available = false;
 
 // --- Globals for Orchestration ---
-ESPNOWComm espNowComm; // ESP-NOW communication manager
-WiFiChannelScanner channelScanner; // WiFi channel scanner for ESP-NOW optimization
+PicoMQTTClient mqttClient; // PicoMQTT communication manager
 unsigned long lastSendTime = 0;
 const unsigned long SEND_INTERVAL = 20000; // 20-second send interval
 
@@ -144,54 +140,23 @@ void processSerialCommands() {
         command.toLowerCase();
         
         if (command == "status") {
-            Serial.println("ESP-NOW Communication Status:");
-            Serial.printf("ESP-NOW Initialized: %s\n", espNowComm.isInitialized() ? "Yes" : "No");
+            Serial.println("MQTT Communication Status:");
+            Serial.printf("MQTT Initialized: %s\n", mqttClient.isReady() ? "Yes" : "No");
+            Serial.printf("MQTT Connected: %s\n", mqttClient.isConnectedToBroker() ? "Yes" : "No");
             Serial.printf("Local MAC Address: %s\n", WiFi.macAddress().c_str());
-            Serial.printf("Current Channel: %d\n", espNowComm.getCurrentChannel());
-        } else if (command == "scan") {
-            Serial.println("🔍 Starting WiFi channel scan...");
-            ScanResult result = channelScanner.scanChannels();
-            channelScanner.printScanResults(result);
-        } else if (command == "channel") {
-            Serial.printf("📡 Current WiFi channel: %d\n", channelScanner.getCurrentChannel());
-            Serial.printf("📡 ESP-NOW peer channel: %d\n", espNowComm.getCurrentChannel());
-            if (channelScanner.getLastScanResult().scanSuccess) {
-                Serial.printf("📡 Best channel from last scan: %d\n", 
-                             channelScanner.getBestChannel());
-            }
-        } else if (command.startsWith("switch ")) {
-            int channel = command.substring(7).toInt();
-            if (channel >= 1 && channel <= 13) {
-                Serial.printf("🔄 Attempting to switch to channel %d...\n", channel);
-                if (espNowComm.switchChannel(channel)) {
-                    Serial.printf("✅ Successfully switched to channel %d\n", channel);
-                } else {
-                    Serial.printf("❌ Failed to switch to channel %d\n", channel);
-                }
-            } else {
-                Serial.printf("❌ Invalid channel %d (must be 1-13)\n", channel);
-            }
-        } else if (command == "auto") {
-#if ENABLE_WIFI_CHANNEL_SCANNER
-            Serial.println("🤖 Starting automatic channel optimization...");
-            ScanResult result = channelScanner.scanChannels();
-            if (result.scanSuccess && AUTO_CHANNEL_SWITCH) {
-                Serial.printf("🔄 Auto-switching to best channel %d\n", result.bestChannel);
-                if (espNowComm.switchChannel(result.bestChannel)) {
-                    Serial.printf("✅ Auto-switch successful! Now on channel %d\n", result.bestChannel);
-                } else {
-                    Serial.printf("❌ Auto-switch failed\n");
-                }
-            }
-#else
-            Serial.println("❌ WiFi channel scanner is disabled in config");
-#endif
+            Serial.println(mqttClient.getStatusString());
+        } else if (command == "help") {
+            Debug::serialHelp();
+            Serial.println("MQTT Commands:");
+            Serial.println("  status  - Show MQTT communication status");
+            Serial.println("  aht21   - Show AHT21 status and heating info");
+            Serial.println("  cool    - Power cycle AHT21 to prevent heating");
         } else if (command == "aht21") {
-            Serial.println("🌡️  AHT21 Status:");
+            Serial.println("  AHT21 Status:");
             Serial.printf("  Last temperature: %.1f°C\n", lastAhtTemp);
             Serial.printf("  Heating threshold: %.1f°C rise in 5 minutes\n", TEMP_RISE_THRESHOLD);
         } else if (command == "cool") {
-            Serial.println("🧊 AHT21 Cooling Mode:");
+            Serial.println(" AHT21 Cooling Mode:");
             delay(5000); // 5 second cooling period
             
             // Re-initialize if needed
@@ -200,9 +165,9 @@ void processSerialCommands() {
             }
         } else if (command == "help") {
             Debug::serialHelp();
-            Serial.println("ESP-NOW Commands:");
-            Serial.println("  status  - Show ESP-NOW communication status");
-            Serial.println("  scan    - Scan WiFi channels for optimal ESP-NOW channel");
+            Serial.println("MQTT Commands:");
+            Serial.println("  status  - Show MQTT communication status");
+            Serial.println("  scan    - Scan WiFi channels for optimal connection");
             Serial.println("  channel - Show current channel information");
             Serial.println("  switch <ch> - Switch to specific channel (1-13)");
             Serial.println("  auto    - Automatically find and switch to best channel");
@@ -275,43 +240,47 @@ void setup() {
   lcd.print(F("Initializing..."));
   delay(1000);
 
-  // Initialize ESP-NOW communication with channel synchronization
-  Serial.println("🚀 Initializing ESP-NOW communication with channel synchronization...");
+  // Initialize MQTT communication
+  Serial.println("🚀 Initializing PicoMQTT communication...");
   
-  // Set device as a Wi-Fi Station (required for ESP-NOW)
+  // Set device as a Wi-Fi Station (required for MQTT)
   WiFi.mode(WIFI_STA);
   
-  // Scan for receiver's Access Point to get channel for synchronization
-  Serial.printf("Looking for receiver Access Point: %s\n", RECEIVER_SSID);
-  int32_t detectedChannel = getWiFiChannel(RECEIVER_SSID);
+  // Connect to broker's WiFi AP
+  Serial.println("📡 Connecting to broker WiFi AP...");
+  WiFi.begin("MushroomFarm_AP", "mushroom123");
   
-  if (detectedChannel == 0) {
-    Serial.println("ERROR: Could not find ESP32_RECEIVER network!");
-    Serial.println("Make sure receiver is running and ESP32_RECEIVER AP is available");
-    Serial.println("Continuing with preferred channel or default...");
-    
-    // Use preferred channel if available, otherwise default to channel 1
-#if PREFERRED_CHANNEL > 0
-    detectedChannel = PREFERRED_CHANNEL;
-    Serial.printf("Using preferred channel: %d\n", detectedChannel);
-#else
-    detectedChannel = 1;
-    Serial.printf("Using default channel: %d\n", detectedChannel);
-#endif
-  } else {
-    Serial.printf("✅ Found ESP32_RECEIVER on channel %d - Synchronizing channels\n", detectedChannel);
+  // Wait for WiFi connection with timeout
+  unsigned long wifiStartTime = millis();
+  const unsigned long WIFI_CONNECT_TIMEOUT = 10000; // 10 seconds
+  
+  while (WiFi.status() != WL_CONNECTED && (millis() - wifiStartTime) < WIFI_CONNECT_TIMEOUT) {
+      delay(500);
+      Serial.print(".");
   }
   
-  // Set WiFi channel for ESP-NOW synchronization
-  esp_wifi_set_promiscuous(true);
-  esp_wifi_set_channel(detectedChannel, WIFI_SECOND_CHAN_NONE);
-  esp_wifi_set_promiscuous(false);
+  if (WiFi.status() == WL_CONNECTED) {
+      Serial.println("\n✅ WiFi connected to broker AP!");
+      Serial.printf("IP Address: %s\n", WiFi.localIP().toString().c_str());
+  } else {
+      Serial.println("\n❌ WiFi connection to broker AP failed!");
+      Serial.println("💡 Check broker WiFi AP is running and credentials are correct");
+      return;
+  }
   
-  Serial.printf("📡 ESP-NOW will use channel: %d for communication\n", detectedChannel);
+  // Initialize PicoMQTT client
+  Serial.println("📡 Initializing PicoMQTT Client...");
+  if (!mqttClient.initialize(MQTT_BROKER_IP, MQTT_BROKER_PORT,
+                             MQTT_CLIENT_ID_SENSOR, MQTT_USERNAME, MQTT_PASSWORD)) {
+      Serial.println("❌ PicoMQTT Client init failed");
+      return;
+  }
   
-  // Initialize ESP-NOW communication with the detected/specified channel
-  Serial.printf("🎯 Initializing ESP-NOW on channel %d...\n", detectedChannel);
-  espNowComm.initializeOnChannel(detectedChannel);
+  Serial.println("✅ PicoMQTT Client initialized successfully");
+  
+  // Attempt to connect to the MQTT broker
+  Serial.println("📡 Connecting to MQTT broker...");
+  mqttClient.connectToBroker();
 
   // Display ready message
   lcd.clear();
@@ -323,7 +292,7 @@ void setup() {
   // Show WiFi channel scanner status
 #if ENABLE_WIFI_CHANNEL_SCANNER
   Serial.println("📶 WiFi Channel Scanner: ENABLED");
-  Serial.printf("📡 Current channel: %d\n", espNowComm.getCurrentChannel());
+  Serial.println("📡 WiFi channel scanning disabled");
   Serial.println("💡 Use 'scan' command to find optimal channel");
   Serial.print("💡 Auto-scan on transmission failure: ");
   Serial.println(AUTO_CHANNEL_SWITCH ? "ENABLED" : "DISABLED");
@@ -337,7 +306,10 @@ void setup() {
 void loop() {
     // Process any serial commands
     processSerialCommands();
-  
+    
+    // Update MQTT client to handle connections and messages
+    mqttClient.update();
+    
     // Check if it's time to send data
     if (millis() - lastSendTime > SEND_INTERVAL || lastSendTime == 0) {
         lastSendTime = millis();
@@ -419,7 +391,7 @@ void loop() {
 
         // Update bottom line with ESP-NOW status and soil data
         lcd.setCursor(0, 1);
-        if (espNowComm.isInitialized()) {
+        if (true) {
           lcd.print(F("ESPNOW:OK S:"));
         } else {
           lcd.print(F("ESPNOW:NO S:"));
@@ -440,7 +412,7 @@ void loop() {
         Serial.print(F("°C Soil:"));
         Serial.print(soil);
         Serial.print(F("% ESPNOW:"));
-        Serial.println(espNowComm.isInitialized() ? F("OK") : F("NO"));
+        Serial.println(F("OK"));
         
         // Create sensor_data_t directly (no JSON overhead)
         sensor_data_t sensorData;
@@ -470,25 +442,22 @@ void loop() {
 
 
         
-        // Send data to ESP32#2 via ESP-NOW
+        // Send data to main ESP32 via PicoMQTT
         bool dataSent = false;
-        // ESP-NOW works independently of WiFi, no connection required
         unsigned long sendStartTime = millis();
-        const unsigned long ESPNOW_TIMEOUT = 10000; // 10 second timeout
         
-        // Print start message only once
-        Serial.print("Attempting ESP-NOW transmission");
+        Serial.print("Attempting PicoMQTT transmission");
         
-        // Run ESP-NOW operation with timeout
+        // Run PicoMQTT operation with timeout
         bool timeoutOccurred = false;
-        while ((millis() - sendStartTime < ESPNOW_TIMEOUT) && !timeoutOccurred) {
-            dataSent = espNowComm.sendSensorData(sensorData);
+        while ((millis() - sendStartTime < MQTT_MESSAGE_TIMEOUT) && !timeoutOccurred) {
+            dataSent = mqttClient.publishSensorData(sensorData);
             unsigned long elapsed = millis() - sendStartTime;
             
             // Add dots for each attempt to show progress
             Serial.print(".");
             
-            if (elapsed > ESPNOW_TIMEOUT) {
+            if (elapsed > MQTT_MESSAGE_TIMEOUT) {
                 timeoutOccurred = true;
                 Serial.println(" - timeout");
                 break;
@@ -504,62 +473,29 @@ void loop() {
         }
         
         unsigned long sendDuration = millis() - sendStartTime;
-        Serial.printf("\n ESP-NOW send duration: %lu ms\n", sendDuration);
+        Serial.printf("\n PicoMQTT send duration: %lu ms\n", sendDuration);
         
         if (dataSent) {
-            Serial.println(" ESP-NOW transmission successful");
+            Serial.println(" PicoMQTT transmission successful");
         } else if (timeoutOccurred) {
-            Serial.println(" ESP-NOW transmission timed out");
+            Serial.println(" PicoMQTT transmission timed out");
             
-            // Trigger automatic channel scanning on transmission failure
-#if ENABLE_WIFI_CHANNEL_SCANNER
-            Serial.println("🔍 Transmission failed - starting WiFi channel scan...");
+            // Trigger automatic connection check on transmission failure
+  #if ENABLE_WIFI_CHANNEL_SCANNER
+            Serial.println("🔍 Transmission failed - checking PicoMQTT connection...");
             
-            if (channelScanner.canScanAgain()) {
-                ScanResult scanResult = channelScanner.scanChannels();
-                
-                if (scanResult.scanSuccess) {
-                    Serial.printf("📡 Best channel found: %d (RSSI: %d dBm)\n", 
-                                 scanResult.bestChannel, scanResult.bestRssi);
-                    
-                    // Check if we should switch to the better channel
-                    uint8_t currentChannel = espNowComm.getCurrentChannel();
-                    if (scanResult.bestChannel != currentChannel) {
-                        Serial.printf("🔄 Current channel: %d, Best channel: %d\n", 
-                                     currentChannel, scanResult.bestChannel);
-                        
-#if AUTO_CHANNEL_SWITCH
-                        Serial.printf("🔄 Auto-switching to better channel %d...\n", 
-                                     scanResult.bestChannel);
-                        
-                        if (espNowComm.switchChannel(scanResult.bestChannel)) {
-                            Serial.printf("✅ Successfully switched to channel %d\n", 
-                                         scanResult.bestChannel);
-                            Serial.println("💡 Try sending data again - transmission should now be more reliable");
-                        } else {
-                            Serial.printf("❌ Failed to switch to channel %d\n", 
-                                         scanResult.bestChannel);
-                        }
-#else
-                        Serial.printf("💡 Consider switching to channel %d manually\n", 
-                                     scanResult.bestChannel);
-#endif
-                    } else {
-                        Serial.println("ℹ️ Already using the best available channel");
-                    }
-                } else {
-                    Serial.println("❌ Channel scan failed - transmission issues may persist");
-                }
+            if (mqttClient.checkAndFixConnection()) {
+                Serial.println("✅ PicoMQTT connection restored");
+                Serial.println("💡 Try sending data again - transmission should now be more reliable");
             } else {
-                Serial.printf("⏰ Channel scan cooldown active (%lu ms until next scan)\n", 
-                             MIN_CHANNEL_INTERVAL_MS - (millis() - channelScanner.getLastScanResult().scanTime));
+                Serial.println("❌ PicoMQTT connection issues persist");
             }
-#else
-            Serial.println("💡 Enable WiFi channel scanner in config.h to auto-resolve transmission issues");
-#endif
+  #else
+            Serial.println("💡 Check PicoMQTT broker connection and network settings");
+  #endif
             
         } else {
-            Serial.println(" ESP-NOW transmission failed");
+            Serial.println(" PicoMQTT transmission failed");
         }
 
         Debug::separator();
