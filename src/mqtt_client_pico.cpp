@@ -2,9 +2,10 @@
 #include <ArduinoJson.h>
 #include <time.h>
 
-PicoMQTTClient::PicoMQTTClient() 
-    : mqtt(), isInitialized(false), isConnected(false), 
-      lastConnectTime(0), lastPublishTime(0), lastReconnectAttempt(0) {
+PicoMQTTClient::PicoMQTTClient()
+    : mqtt(), isInitialized(false), isConnected(false),
+      lastConnectTime(0), lastPublishTime(0), lastReconnectAttempt(0),
+      invalidDataCount(0), lastInvalidDataTime(0) {
     brokerIp = MQTT_BROKER_IP;
     brokerPort = MQTT_BROKER_PORT;
     clientId = MQTT_CLIENT_ID_SENSOR;
@@ -109,6 +110,7 @@ String PicoMQTTClient::getStatusString() const {
     status += "Last Connect: " + String(lastConnectTime) + "ms\n";
     status += "Last Publish: " + String(lastPublishTime) + "ms\n";
     status += "Last Reconnect Attempt: " + String(lastReconnectAttempt) + "ms\n";
+    status += "Invalid Data Count: " + String(invalidDataCount) + "\n";
     return status;
 }
 
@@ -120,8 +122,21 @@ bool PicoMQTTClient::publishSensorData(const sensor_data_t& sensorData) {
     
     // Validate sensor data
     if (!validateSensorData(sensorData)) {
-        Serial.println("❌ Invalid sensor data, not publishing");
+        invalidDataCount++;
+        unsigned long currentTime = millis();
+        if (currentTime - lastInvalidDataTime > 5000) {
+            Serial.printf("❌ Invalid sensor data, not publishing (count: %lu)\n", invalidDataCount);
+            lastInvalidDataTime = currentTime;
+        } else {
+            Serial.print(".");
+        }
         return false;
+    }
+    
+    // Reset invalid data counter if data is valid
+    if (invalidDataCount > 0) {
+        Serial.printf("\n✅ Valid sensor data received after %lu invalid attempts\n", invalidDataCount);
+        invalidDataCount = 0;
     }
     
     // Create JSON payload using ArduinoJson
@@ -292,12 +307,30 @@ void PicoMQTTClient::connectToBroker() {
 
 bool PicoMQTTClient::validateSensorData(const sensor_data_t& data) {
     // Basic validation - check if values are within reasonable ranges
-    if (data.aht21_temperature < -40.0f || data.aht21_temperature > 85.0f) return false;
-    if (data.aht21_humidity < 0.0f || data.aht21_humidity > 100.0f) return false;
-    if (data.dht22_temperature < -40.0f || data.dht22_temperature > 85.0f) return false;
-    if (data.dht22_humidity < 0.0f || data.dht22_humidity > 100.0f) return false;
-    if (data.soil_moisture < 0.0f || data.soil_moisture > 100.0f) return false;
-    if (data.ds18b20_temp < -55.0f || data.ds18b20_temp > 125.0f) return false;
+    if (data.aht21_temperature < -40.0f || data.aht21_temperature > 85.0f) {
+        Serial.printf("Invalid AHT21 temperature: %.2f\n", data.aht21_temperature);
+        return false;
+    }
+    if (data.aht21_humidity < 0.0f || data.aht21_humidity > 100.0f) {
+        Serial.printf("Invalid AHT21 humidity: %.2f\n", data.aht21_humidity);
+        return false;
+    }
+    if (data.dht22_temperature < -40.0f || data.dht22_temperature > 85.0f) {
+        Serial.printf("Invalid DHT22 temperature: %.2f\n", data.dht22_temperature);
+        return false;
+    }
+    if (data.dht22_humidity < 0.0f || data.dht22_humidity > 100.0f) {
+        Serial.printf("Invalid DHT22 humidity: %.2f\n", data.dht22_humidity);
+        return false;
+    }
+    if (data.soil_moisture < 0.0f || data.soil_moisture > 100.0f) {
+        Serial.printf("Invalid soil moisture: %.2f\n", data.soil_moisture);
+        return false;
+    }
+    if (data.ds18b20_temp < -55.0f || data.ds18b20_temp > 125.0f) {
+        Serial.printf("Invalid DS18B20 temperature: %.2f\n", data.ds18b20_temp);
+        return false;
+    }
     
     return true;
 }

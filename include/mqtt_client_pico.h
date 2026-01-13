@@ -18,6 +18,8 @@ private:
     unsigned long lastConnectTime;
     unsigned long lastPublishTime;
     unsigned long lastReconnectAttempt;
+    unsigned long invalidDataCount;
+    unsigned long lastInvalidDataTime;
     
     // Connection settings
     String brokerIp;
