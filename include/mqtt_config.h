@@ -5,11 +5,12 @@
 
 // --- MQTT CONFIGURATION ---
 // MQTT broker settings for the main ESP32
-#define MQTT_BROKER_IP "192.168.4.1"  // Main ESP32 IP (AP mode) - will be set dynamically
+#include "secrets.h"   // MQTT_BROKER_SSID/PASSWORD (farm AP), MQTT_USERNAME,
+                       // MQTT_PASSWORD - gitignored, see include/secrets_template.h
+#define MQTT_BROKER_IP "192.168.4.1"  // Static softAP IP of the brain hub; assigned
+                                      // by the ESP32 when its softAP starts
 #define MQTT_BROKER_PORT 1883
 #define MQTT_CLIENT_ID "mushroom_farm_sensor"  // Changed to sensor client ID
-#define MQTT_USERNAME "mushroom"
-#define MQTT_PASSWORD "farm123"
 
 // --- MQTT TOPIC DEFINITIONS ---
 // Sensor data topics
@@ -23,6 +24,20 @@
 // System topics
 #define MQTT_TOPIC_SYSTEM_STATUS "mushroom_farm/system/status"
 #define MQTT_TOPIC_SYSTEM_COMMANDS "mushroom_farm/system/commands"
+
+// --- NTP/TIME CONFIGURATION ---
+// The sensor node has no RTC. It syncs its clock over the farm network
+// (brain's softAP -> brain's internet uplink) using SNTP via configTime(),
+// so 'timestamp' in sensors/data is a real epoch value in seconds.
+// If NTP is unreachable (e.g. the brain's uplink is down), timestamps
+// fall back to uptime-seconds and should be treated as RELATIVE by
+// consumers, not absolute time.
+#define NTP_SERVER "pool.ntp.org"
+#define GMT_OFFSET 19800            // GMT+5:30 Sri Lanka (5.5 h = 19800 s)
+#define DAYLIGHT_OFFSET 0           // No daylight saving time
+#define NTP_SYNC_TIMEOUT_MS 10000   // Max time to wait for first NTP sync
+#define LOCALTIME_POLL_MS 100       // Short poll timeout for getLocalTime()
+                                    // (default is 5000 ms blocking - avoid!)
 
 // --- MQTT QoS LEVELS ---
 #define MQTT_QOS_0 0  // At most once

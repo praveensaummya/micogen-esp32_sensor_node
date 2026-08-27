@@ -4,13 +4,17 @@
 #include <Arduino.h>
 
 // === TEMPLATE CONFIGURATION FILE ===
-// Copy this file to config.h and fill in your actual credentials
-// DO NOT commit config.h to version control!
+// Copy this file to config.h and fill in your actual values
+// NOTE: credentials live in include/secrets.h (copy from secrets_template.h)
 
-// --- ESP-NOW CONFIGURATION ---
-// MAC address of ESP32#2 that will receive sensor data and store in SD card/Firestore
-#define ESP32_2_MAC "80:F3:DA:5E:86:B4" // Replace with actual MAC address of ESP32#2
-#define ESPNOW_TIMEOUT_MS 5000 // Timeout for ESP-NOW transmissions
+// --- WIFI CHANNEL SCANNER CONFIGURATION ---
+#define ENABLE_WIFI_CHANNEL_SCANNER true // Enable automatic WiFi channel scanning
+#define CHANNEL_SCAN_TIMEOUT_MS 15000 // Timeout for channel scanning (15 seconds)
+#define AUTO_CHANNEL_SWITCH true // Automatically switch to better channels on failure
+#define MIN_CHANNEL_INTERVAL_MS 30000 // Minimum 30 seconds between channel scans
+
+// Preferred channel settings (set to 0 for auto-select)
+#define PREFERRED_CHANNEL 0 // 0 = auto-select, 1-13 = specific channel
 
 // --- PIN DEFINITIONS ---
 // These are generally safe to share

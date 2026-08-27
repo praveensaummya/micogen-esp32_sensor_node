@@ -16,24 +16,6 @@
 
 #define ENS160_I2C_ADDRESS 0x52 // ENS160 default I2C address
 
-// SSID for receiver's Access Point (for channel synchronization)
-constexpr char RECEIVER_SSID[] = "ESP32_RECEIVER";
-
-// Function to get WiFi channel by scanning for specific SSID
-int32_t getWiFiChannel(const char* ssid) {
-    Serial.printf("Scanning for receiver AP: %s\n", ssid);
-    if (int32_t n = WiFi.scanNetworks()) {
-        for (uint8_t i=0; i<n; i++) {
-            if (!strcmp(ssid, WiFi.SSID(i).c_str())) {
-                Serial.printf("Found SSID '%s' on channel %d\n", ssid, WiFi.channel(i));
-                return WiFi.channel(i);
-            }
-        }
-    }
-    Serial.printf("WARNING: SSID '%s' not found during scan\n", ssid);
-    return 0;
-}
-
 // --- FORWARD DECLARATIONS ---
 // Sensors
 extern AHTxx aht20;
@@ -86,11 +68,14 @@ const unsigned long TEMP_RISE_TIME = 300000; // 5 minutes for detection window
 
 
 // --- Helper: Get Time ---
+// Returns epoch seconds once NTP has synced (configTime() in setup());
+// falls back to uptime-seconds only while NTP is unreachable - those
+// values are relative and must not be interpreted as wall-clock time.
 unsigned long getCurrentTime() {
     time_t now;
     struct tm timeinfo;
-    // Set NTP: UTC+5:30
-    if (!getLocalTime(&timeinfo)) return millis() / 1000;
+    // Short poll: getLocalTime's default 5000 ms block would stall loop()
+    if (!getLocalTime(&timeinfo, LOCALTIME_POLL_MS)) return millis() / 1000;
     time(&now);
     return now;
 }
@@ -246,9 +231,9 @@ void setup() {
   // Set device as a Wi-Fi Station (required for MQTT)
   WiFi.mode(WIFI_STA);
   
-  // Connect to broker's WiFi AP
+  // Connect to broker's WiFi AP (credentials from gitignored secrets.h)
   Serial.println("📡 Connecting to broker WiFi AP...");
-  WiFi.begin("MushroomFarm_AP", "mushroom123");
+  WiFi.begin(MQTT_BROKER_SSID, MQTT_BROKER_PASSWORD);
   
   // Wait for WiFi connection with timeout
   unsigned long wifiStartTime = millis();
@@ -266,6 +251,28 @@ void setup() {
       Serial.println("\n❌ WiFi connection to broker AP failed!");
       Serial.println("💡 Check broker WiFi AP is running and credentials are correct");
       return;
+  }
+  
+  // Configure NTP so sensor timestamps in sensors/data are real epoch
+  // seconds instead of uptime-millis. SNTP queries travel through the
+  // brain's softAP and out via its own STA (internet) uplink.
+  Serial.println("🕐 Configuring NTP time sync (via broker uplink)...");
+  configTime(GMT_OFFSET, DAYLIGHT_OFFSET, NTP_SERVER);
+  
+  struct tm timeinfo;
+  unsigned long ntpStartTime = millis();
+  while (!getLocalTime(&timeinfo, LOCALTIME_POLL_MS) &&
+         (millis() - ntpStartTime) < NTP_SYNC_TIMEOUT_MS) {
+      delay(250);
+  }
+  
+  if (getLocalTime(&timeinfo, LOCALTIME_POLL_MS)) {
+      char timeString[32];
+      strftime(timeString, sizeof(timeString), "%Y-%m-%d %H:%M:%S", &timeinfo);
+      Serial.printf("✅ NTP time synced: %s\n", timeString);
+  } else {
+      Serial.println("⚠️ NTP not reachable yet (brain uplink down?)");
+      Serial.println("   Timestamps will fall back to uptime-seconds until sync");
   }
   
   // Initialize PicoMQTT client
@@ -389,12 +396,12 @@ void loop() {
           lcd.print(F("T:ERR H:ERR%"));
         }
 
-        // Update bottom line with ESP-NOW status and soil data
+        // Update bottom line with MQTT link status and soil data
         lcd.setCursor(0, 1);
-        if (true) {
-          lcd.print(F("ESPNOW:OK S:"));
+        if (mqttClient.isConnectedToBroker()) {
+          lcd.print(F("MQTT:OK S:"));
         } else {
-          lcd.print(F("ESPNOW:NO S:"));
+          lcd.print(F("MQTT:NO S:"));
         }
         lcd.print(soil);
         lcd.print(F("% L:"));
@@ -411,8 +418,8 @@ void loop() {
         Serial.print(ds_temp, 1);
         Serial.print(F("°C Soil:"));
         Serial.print(soil);
-        Serial.print(F("% ESPNOW:"));
-        Serial.println(F("OK"));
+        Serial.print(F("% MQTT:"));
+        Serial.println(mqttClient.isConnectedToBroker() ? "OK" : "DISCONNECTED");
         
         // Create sensor_data_t directly (no JSON overhead)
         sensor_data_t sensorData;
@@ -442,34 +449,29 @@ void loop() {
 
 
         
-        // Send data to main ESP32 via PicoMQTT
+        // Send data to main ESP32 via PicoMQTT.
+        // publish() returns false when the client is disconnected - it does
+        // not queue - so between attempts we MUST run mqttClient.update()
+        // (drives mqtt.loop() + reconnect logic) or retries can never
+        // succeed. This replaces the old busy-spin that re-published the
+        // same packet every 100 ms without ever servicing the client.
         bool dataSent = false;
         unsigned long sendStartTime = millis();
         
         Serial.print("Attempting PicoMQTT transmission");
         
-        // Run PicoMQTT operation with timeout
-        bool timeoutOccurred = false;
-        while ((millis() - sendStartTime < MQTT_MESSAGE_TIMEOUT) && !timeoutOccurred) {
+        while (millis() - sendStartTime < MQTT_MESSAGE_TIMEOUT) {
+            // Keep the PicoMQTT state machine running between attempts
+            mqttClient.update();
+            
             dataSent = mqttClient.publishSensorData(sensorData);
-            unsigned long elapsed = millis() - sendStartTime;
-            
-            // Add dots for each attempt to show progress
-            Serial.print(".");
-            
-            if (elapsed > MQTT_MESSAGE_TIMEOUT) {
-                timeoutOccurred = true;
-                Serial.println(" - timeout");
-                break;
-            }
-            
-            if (dataSent || timeoutOccurred) {
+            if (dataSent) {
                 Serial.println(" - done");
                 break;
             }
             
-            // Small delay to prevent tight loop
-            delay(100);
+            Serial.print(".");
+            delay(500); // Space out retries; update() above services reconnects
         }
         
         unsigned long sendDuration = millis() - sendStartTime;
@@ -477,8 +479,8 @@ void loop() {
         
         if (dataSent) {
             Serial.println(" PicoMQTT transmission successful");
-        } else if (timeoutOccurred) {
-            Serial.println(" PicoMQTT transmission timed out");
+        } else {
+            Serial.println(" PicoMQTT transmission failed (timeout)");
             
             // Trigger automatic connection check on transmission failure
   #if ENABLE_WIFI_CHANNEL_SCANNER
@@ -493,9 +495,6 @@ void loop() {
   #else
             Serial.println("💡 Check PicoMQTT broker connection and network settings");
   #endif
-            
-        } else {
-            Serial.println(" PicoMQTT transmission failed");
         }
 
         Debug::separator();
