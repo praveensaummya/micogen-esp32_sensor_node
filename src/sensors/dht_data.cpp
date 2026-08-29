@@ -1,19 +1,11 @@
 #include <AHTxx.h>
 #include <DHT.h>
 #include <Arduino.h>
+#include "sensor_data.h"   // shared DhtData definition (single source of truth)
 
 // --- EXTERN DECLARATIONS ---
 extern AHTxx aht20;
 extern DHT dht22;
-
-// --- DATA STRUCTURES ---
-struct DhtData {
-  float aht_temp, aht_humidity;  // AHT21 temperature and humidity
-  float dht22_temp, dht22_humidity; // DHT22 temperature and humidity (for comparison)
-  uint16_t ens_tvoc;             // Total Volatile Organic Compounds
-  uint16_t ens_eco2;             // Equivalent CO2
-  uint8_t ens_aqi;               // Air Quality Index
-};
 
 DhtData readDhtData(bool isSetup) {
   DhtData data = {0, 0, 0, 0, 0, 0, 0};

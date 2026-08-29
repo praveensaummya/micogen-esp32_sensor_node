@@ -26,4 +26,19 @@ typedef struct {
     char status[20];
 } sensor_data_t;
 
+// Raw AHT21 + DHT22 reading returned by readDhtData() (src/sensors/dht_data.cpp).
+// Single shared definition - previously duplicated in data_payload.h and
+// dht_data.cpp with DIFFERENT sizes (an ODR violation); LDR fields are filled
+// in by main.cpp right after the call.
+struct DhtData {
+    float aht_temp, aht_humidity;      // AHT21 temperature and humidity
+    float dht22_temp, dht22_humidity;  // DHT22 temperature and humidity (comparison)
+    uint16_t ens_tvoc;                 // Total Volatile Organic Compounds
+    uint16_t ens_eco2;                 // Equivalent CO2
+    uint8_t ens_aqi;                   // Air Quality Index
+    float ldr_light_percentage;        // LDR light intensity percentage (0-100%)
+    int ldr_raw_value;                 // LDR raw ADC value (0-4095)
+    int ldr_digital_value;             // LDR digital output (0/1)
+} __attribute__((packed));
+
 #endif
