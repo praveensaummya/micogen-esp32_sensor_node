@@ -114,7 +114,7 @@ Fan2_Target,Fan2_RPM,Sched_Active_Mask,Sched_Phase_Mask
 | `AHT21_Temp` / `AHT21_Humidity`                               | float, °C / %           | ① sensors/data              | primary temp/humidity sensor                                          |
 | `AHT21_Valid` / `DHT22_Valid`                                 | 0/1                      | ①                           | sender-side validity check                                            |
 | `DHT22_Temp` / `DHT22_Humidity`                               | float, °C / %           | ①                           | secondary/backup sensor                                               |
-| `Soil_Moisture`                                                 | float, %                 | ①                           |                                                                       |
+| `Soil_Moisture`                                                 | float, raw ADC 0–4095    | ①                           | Soil Moisture v2 (no % mapping)                                       |
 | `DS18B20_Temp`                                                  | float, °C               | ①                           | 1-Wire                                                                |
 | `ENS_TVOC` / `ENS_ECO2`                                       | uint16, ppb / ppm        | ①                           | ENS160 air quality                                                    |
 | `ENS_AQI`                                                       | uint8 (1–5 UBA)         | ①                           |                                                                       |

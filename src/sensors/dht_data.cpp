@@ -1,8 +1,7 @@
 #include <AHTxx.h>
 #include <DHT.h>
 #include <Arduino.h>
-#include "sensor_data.h"   // shared DhtData definition (single source of truth)
-
+#include "sensor_data.h"   // shared DhtData definition 
 // --- EXTERN DECLARATIONS ---
 extern AHTxx aht20;
 extern DHT dht22;

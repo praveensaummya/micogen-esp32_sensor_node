@@ -323,7 +323,9 @@ bool PicoMQTTClient::validateSensorData(const sensor_data_t& data) {
         Serial.printf("Invalid DHT22 humidity: %.2f\n", data.dht22_humidity);
         return false;
     }
-    if (data.soil_moisture < 0.0f || data.soil_moisture > 100.0f) {
+    // Soil Moisture v2 reports the raw ADC value (0-4095 on the ESP32 12-bit
+    // ADC), not a calibrated percentage.
+    if (data.soil_moisture < 0.0f || data.soil_moisture > 4095.0f) {
         Serial.printf("Invalid soil moisture: %.2f\n", data.soil_moisture);
         return false;
     }

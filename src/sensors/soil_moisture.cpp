@@ -1,27 +1,35 @@
 #include "config.h"
 
+// Soil Moisture v2: returns the raw ADC value (no calibration/mapping).
+// The ESP32 ADC is 12-bit (0-4095). On the 10-bit scale this sensor is
+// documented for: 0 = dry soil, 1023 = saturated soil.
 int readSoilMoistureData() {
   int rawValue = analogRead(SOIL_MOISTURE_PIN);
+  return rawValue;
+}
 
-  // Notice the order: DRY (high raw, low moisture) -> WET (low raw, high moisture)
+// Interpret a raw soil moisture reading using the documented ranges:
+//   0-200   : Dry soil; time to water.
+//   200-400 : Soil is moderately moist.
+//   400-600 : Soil is moist; no need to water.
+//   600-800 : Soil is quite wet.
+//   800-1023: Soil is saturated; no more watering required.
+// Raw ESP32 readings (12-bit, 0-4095) are normalized to the 10-bit (0-1023)
+// scale these ranges are based on before bucketing.
+const char* interpretSoilMoisture(int rawValue) {
+  int level = (rawValue * 1023) / 4095; // normalize 12-bit -> 10-bit
 
-  int moisturePercentage = map(
-    rawValue,
-    DRY_CALIBRATION_VALUE,
-    WET_CALIBRATION_VALUE,
-    0,
-    100
-  );
-
-  // Clamp the value: prevents readings outside the calibrated range from displaying
-  // values like -5% or 110%.
-
-  if (moisturePercentage > 100) { // Set max to 100%
-    moisturePercentage = 100;
+  if (level < 200) {
+    return "Dry soil - time to water";
   }
-  if (moisturePercentage < 0) { // Set min to 0%
-    moisturePercentage = 0;
+  if (level < 400) {
+    return "Soil is moderately moist";
   }
-
-  return moisturePercentage;
+  if (level < 600) {
+    return "Soil is moist - no need to water";
+  }
+  if (level < 800) {
+    return "Soil is quite wet";
+  }
+  return "Soil is saturated - no more watering required";
 }

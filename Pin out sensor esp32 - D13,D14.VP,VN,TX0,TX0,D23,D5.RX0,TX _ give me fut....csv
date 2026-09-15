@@ -1,0 +1,19 @@
+Pin Label,GPIO No.,Assignment,Category,Wiring / PCB Design Requirement
+TX0 / RX0,GPIO 1 / 3,USB Debugging / Flashing,Restricted,Leave completely unrouted on the board.
+D4,GPIO 4,DHT22 Data Line,Active Sensor,External 4.7kΩ pull-up to 3.3V rail.
+D16 (RX2),GPIO 16,CO2 Sensor TX,Active Sensor,Directly connect to CO2 Sensor RX pin.
+D17 (TX2),GPIO 17,CO2 Sensor RX,Active Sensor,Directly connect to CO2 Sensor TX pin.
+D21,GPIO 21,I2C SDA (ENS160+AHT21),Active Sensor,Shared bus line for multiple I2C devices.
+D22,GPIO 22,I2C SCL (ENS160+AHT21),Active Sensor,Shared bus line for multiple I2C devices.
+D32,GPIO 32,Soil Moisture Sensor,Active Sensor,1.8kΩ / 3.3kΩ Voltage Divider to drop 5V to 3.3V.
+D33,GPIO 33,DS18B20 Temp Sensor,Active Sensor,External 4.7kΩ pull-up to 3.3V rail.
+D34,GPIO 34,LDR (Light) Sensor,Active Sensor,1.8kΩ / 3.3kΩ Voltage Divider to drop 5V to 3.3V.
+---,---,---,---,---
+VP,GPIO 36,Future Analog Input 1,Expansion,Input-only. Great for analog sensors.
+VN,GPIO 39,Future Analog Input 2,Expansion,Input-only. Great for analog sensors.
+D35,GPIO 35,Future Analog Input 3,Expansion,Input-only. Great for analog sensors.
+D13,GPIO 13,Future Digital / PWM Out,Expansion,"Safe for extra relays, buzzers, or LEDs."
+D14,GPIO 14,Future Digital / SPI CLK,Expansion,General I/O or Hardware SPI Clock.
+D23,GPIO 23,Future SPI MOSI,Expansion,High-speed data line for screens/SD cards.
+D19,GPIO 19,Future SPI MISO,Expansion,High-speed data line for screens/SD cards.
+D5,GPIO 5,Future SPI Chip Select,Expansion,High-speed data line for screens/SD cards.

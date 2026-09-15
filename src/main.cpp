@@ -44,6 +44,7 @@ int getLDRRawValue();
 int getLDRDigitalValue();
 void getAllLDRData(float* lightPercentage, int* rawValue, int* digitalValue);
 int readSoilMoistureData();
+const char* interpretSoilMoisture(int rawValue);
 bool initializeENS160();
 
 // Data structures - using DhtData from data_payload.h
@@ -404,7 +405,7 @@ void loop() {
           lcd.print(F("MQTT:NO S:"));
         }
         lcd.print(soil);
-        lcd.print(F("% L:"));
+        lcd.print(F(" L:"));
         lcd.print((int)dht.ldr_light_percentage);
         lcd.print(F("%"));
 
@@ -418,7 +419,9 @@ void loop() {
         Serial.print(ds_temp, 1);
         Serial.print(F("°C Soil:"));
         Serial.print(soil);
-        Serial.print(F("% MQTT:"));
+        Serial.print(F(" ("));
+        Serial.print(interpretSoilMoisture(soil));
+        Serial.print(F(") MQTT:"));
         Serial.println(mqttClient.isConnectedToBroker() ? "OK" : "DISCONNECTED");
         
         // Create sensor_data_t directly (no JSON overhead)

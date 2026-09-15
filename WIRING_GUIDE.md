@@ -193,12 +193,15 @@ void loop() {
 
 ## Calibration Settings
 
-### Soil Moisture Calibration
-Update these values in `config.h` based on your sensor:
-```cpp
-const int DRY_CALIBRATION_VALUE = 3070; // High raw value (low moisture)
-const int WET_CALIBRATION_VALUE = 2031; // Low raw value (high moisture)
-```
+### Soil Moisture Sensor (v2)
+The Soil Moisture v2 sensor is read as a **raw ADC value** (0–4095 on the ESP32 12-bit ADC) — no calibration values are needed in `config.h`. Lower raw value = drier soil, higher raw value = wetter soil (0 = dry soil, 1023 = saturated soil on the 10-bit scale).
+
+Interpretation (printed automatically in the serial output via `interpretSoilMoisture()`):
+- **0–200**: Dry soil; time to water
+- **200–400**: Soil is moderately moist
+- **400–600**: Soil is moist; no need to water
+- **600–800**: Soil is quite wet
+- **800–1023**: Soil is saturated; no more watering required
 
 ### ESP-NOW Configuration
 Update the receiver MAC address in `config.h`:

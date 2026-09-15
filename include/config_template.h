@@ -42,11 +42,6 @@ const uint8_t LCD_ADDRESS = 0x27;
 const uint8_t LCD_COLS = 16;
 const uint8_t LCD_ROW = 2;
 
-// --- CALIBRATION VALUES ---
-// These depend on your specific sensor calibration
-const int DRY_CALIBRATION_VALUE = 3070; // High raw value (low moisture)
-const int WET_CALIBRATION_VALUE = 2031; // Low raw value (high moisture)
-
 // --- SENSOR TYPE DEFINITIONS ---
 #define DHTTYPE_22 DHT22 
 

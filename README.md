@@ -111,10 +111,15 @@ For enhanced security, use environment variables:
 
 ## 🔧 Configuration
 
-### Sensor Calibration
-Adjust these values in `config.h` based on your soil moisture sensor calibration:
-- `DRY_CALIBRATION_VALUE`: Raw ADC value for completely dry soil
-- `WET_CALIBRATION_VALUE`: Raw ADC value for saturated soil
+### Soil Moisture Sensor (v2)
+The Soil Moisture v2 sensor is read as a **raw ADC value** (0–4095 on the ESP32 12-bit ADC) — no calibration values are needed in `config.h`. Lower raw value = drier soil, higher raw value = wetter soil (0 = dry soil, 1023 = saturated soil on the 10-bit scale).
+
+Interpretation (printed automatically in the serial output via `interpretSoilMoisture()`):
+- **0–200**: Dry soil; time to water
+- **200–400**: Soil is moderately moist
+- **400–600**: Soil is moist; no need to water
+- **600–800**: Soil is quite wet
+- **800–1023**: Soil is saturated; no more watering required
 
 ### LCD Settings
 - Default: 16x2 I2C display at address 0x27

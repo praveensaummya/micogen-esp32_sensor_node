@@ -5,6 +5,6 @@
 .vscode/ipch
 
 # Configuration files with credentials
-include/config.h
+
 secrets.h
 credentials.h
