@@ -39,15 +39,15 @@ void setup() {
     
     // Set up callbacks
     testMqttClient.connected_callback = []() {
-        Serial.println("✅ PicoMQTT Connected!");
+        Serial.println("PicoMQTT Connected!");
     };
     
     testMqttClient.disconnected_callback = []() {
-        Serial.println("❌ PicoMQTT Disconnected!");
+        Serial.println("PicoMQTT Disconnected!");
     };
     
     testMqttClient.connection_failure_callback = []() {
-        Serial.println("❌ PicoMQTT Connection Failed!");
+        Serial.println("PicoMQTT Connection Failed!");
     };
     
     // Subscribe to test topic
@@ -63,9 +63,9 @@ void setup() {
     );
     
     if (connected) {
-        Serial.println("✅ PicoMQTT Client Connected Successfully!");
+        Serial.println("PicoMQTT Client Connected Successfully!");
     } else {
-        Serial.println("❌ PicoMQTT Client Connection Failed!");
+        Serial.println("PicoMQTT Client Connection Failed!");
     }
     
     // Test publishing
@@ -101,11 +101,11 @@ void testPublish() {
         bool success = testMqttClient.publish(TEST_TOPIC, payload.c_str());
         
         if (success) {
-            Serial.println("✅ Test message published successfully!");
+            Serial.println("Test message published successfully!");
         } else {
-            Serial.println("❌ Failed to publish test message!");
+            Serial.println("Failed to publish test message!");
         }
     } else {
-        Serial.println("❌ Not connected to MQTT broker!");
+        Serial.println("Not connected to MQTT broker!");
     }
 }

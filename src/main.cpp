@@ -87,10 +87,10 @@ bool initializeENS160() {
     Serial.println("   Trying ENS160 address 0x52...");
     ens160_addr0.begin(&Wire, 0x52);
     if (ens160_addr0.init()) {
-        Serial.println("   ✅ ENS160 found at address 0x52");
+        Serial.println("   ENS160 found at address 0x52");
         
         if (ens160_addr0.startStandardMeasure() == RESULT_OK) {
-            Serial.println("   ✅ ENS160 started standard measurement mode");
+            Serial.println("   ENS160 started standard measurement mode");
             activeEns160 = &ens160_addr0;
             ens160Available = true;
             return true;
@@ -101,17 +101,17 @@ bool initializeENS160() {
     Serial.println("   Trying ENS160 address 0x53...");
     ens160_addr1.begin(&Wire, 0x53);
     if (ens160_addr1.init()) {
-        Serial.println("   ✅ ENS160 found at address 0x53");
+        Serial.println("   ENS160 found at address 0x53");
         
         if (ens160_addr1.startStandardMeasure() == RESULT_OK) {
-            Serial.println("   ✅ ENS160 started standard measurement mode");
+            Serial.println("   ENS160 started standard measurement mode");
             activeEns160 = &ens160_addr1;
             ens160Available = true;
             return true;
         }
     }
     
-    Serial.println("   ❌ ENS160 not found at either address");
+    Serial.println("   ENS160 not found at either address");
     return false;
 }
 
@@ -146,7 +146,7 @@ void processSerialCommands() {
             
             // Re-initialize if needed
             if (!aht20.begin()) {
-                Serial.println("⚠️  AHT21: Re-initialization needed after power cycle");
+                Serial.println("AHT21: Re-initialization needed after power cycle");
             }
         } else {
             Debug::unknownCommand(command);
@@ -165,9 +165,9 @@ void updateAHT21Status(float temperature) {
         
         // Alert if temperature rise is suspicious (heating)
         if (tempDiff > TEMP_RISE_THRESHOLD && timeDiff < TEMP_RISE_TIME) {
-            Serial.printf("⚠️  AHT21 HEATING DETECTED! Temp rise: %.1f°C in %.0f seconds\n", 
+            Serial.printf("AHT21 HEATING DETECTED! Temp rise: %.1f°C in %.0f seconds\n",
                          tempDiff, timeDiff / 1000.0);
-            Serial.println("💡 Suggestion: Consider increasing reading interval");
+            Serial.println("Suggestion: Consider increasing reading interval");
         }
     }
     
@@ -200,7 +200,7 @@ void setup() {
     // A missing AHT21 must not block boot: continue so the other sensors,
     // LCD and MQTT keep working. Readings will be flagged ahtValid=false and
     // published as 0/valid=false (see validateSensorData()).
-    Serial.println("⚠️ AHT21 not responding - continuing without it");
+    Serial.println("AHT21 not responding - continuing without it");
   }
   
   // Initialize ENS160 sensor with improved multi-address support
@@ -226,13 +226,13 @@ void setup() {
   delay(1000);
 
   // Initialize MQTT communication
-  Serial.println("🚀 Initializing PicoMQTT communication...");
+  Serial.println("Initializing PicoMQTT communication...");
   
   // Set device as a Wi-Fi Station (required for MQTT)
   WiFi.mode(WIFI_STA);
   
   // Connect to broker's WiFi AP (credentials from gitignored secrets.h)
-  Serial.println("📡 Connecting to broker WiFi AP...");
+  Serial.println("Connecting to broker WiFi AP...");
   WiFi.begin(MQTT_BROKER_SSID, MQTT_BROKER_PASSWORD);
   
   // Wait for WiFi connection with timeout
@@ -245,20 +245,20 @@ void setup() {
   }
   
   if (WiFi.status() == WL_CONNECTED) {
-      Serial.println("\n✅ WiFi connected to broker AP!");
+      Serial.println("\nWiFi connected to broker AP!");
       Serial.printf("IP Address: %s\n", WiFi.localIP().toString().c_str());
   } else {
       // Do NOT abort setup(): a transient AP outage at boot must not brick the
       // node. WiFi STA keeps auto-reconnecting and PicoMQTTClient::update()
       // retries the broker every 5 s once initialization completes below.
-      Serial.println("\n❌ WiFi connection to broker AP failed!");
-      Serial.println("💡 Will keep retrying in the background - check the broker AP");
+      Serial.println("\nWiFi connection to broker AP failed!");
+      Serial.println("Will keep retrying in the background - check the broker AP");
   }
   
   // Configure NTP so sensor timestamps in sensors/data are real epoch
   // seconds instead of uptime-millis. SNTP queries travel through the
   // brain's softAP and out via its own STA (internet) uplink.
-  Serial.println("🕐 Configuring NTP time sync (via broker uplink)...");
+  Serial.println("Configuring NTP time sync (via broker uplink)...");
   configTime(GMT_OFFSET, DAYLIGHT_OFFSET, NTP_SERVER);
   
   struct tm timeinfo;
@@ -271,25 +271,25 @@ void setup() {
   if (getLocalTime(&timeinfo, LOCALTIME_POLL_MS)) {
       char timeString[32];
       strftime(timeString, sizeof(timeString), "%Y-%m-%d %H:%M:%S", &timeinfo);
-      Serial.printf("✅ NTP time synced: %s\n", timeString);
+      Serial.printf("NTP time synced: %s\n", timeString);
   } else {
-      Serial.println("⚠️ NTP not reachable yet (brain uplink down?)");
+      Serial.println("NTP not reachable yet (brain uplink down?)");
       Serial.println("   Timestamps will fall back to uptime-seconds until sync");
   }
   
   // Initialize PicoMQTT client
-  Serial.println("📡 Initializing PicoMQTT Client...");
+  Serial.println("Initializing PicoMQTT Client...");
   if (!mqttClient.initialize(MQTT_BROKER_IP, MQTT_BROKER_PORT,
                              MQTT_CLIENT_ID_SENSOR, MQTT_USERNAME, MQTT_PASSWORD)) {
       // initialize() only fails on double-init; do NOT abort setup() - loop()'s
       // update() keeps retrying the broker connection every 5 s regardless.
-      Serial.println("❌ PicoMQTT Client init failed (will keep retrying)");
+      Serial.println("PicoMQTT Client init failed (will keep retrying)");
   }
   
-  Serial.println("✅ PicoMQTT Client initialized successfully");
+  Serial.println("PicoMQTT Client initialized successfully");
   
   // Attempt to connect to the MQTT broker
-  Serial.println("📡 Connecting to MQTT broker...");
+  Serial.println("Connecting to MQTT broker...");
   mqttClient.connectToBroker();
 
   // Display ready message
@@ -476,11 +476,11 @@ void loop() {
             Serial.println(" PicoMQTT transmission failed (timeout)");
             
             // Trigger automatic connection check on transmission failure
-            Serial.println("🔍 Transmission failed - checking PicoMQTT connection...");
+            Serial.println("Transmission failed - checking PicoMQTT connection...");
             if (mqttClient.checkAndFixConnection()) {
-                Serial.println("✅ PicoMQTT connection restored");
+                Serial.println("PicoMQTT connection restored");
             } else {
-                Serial.println("❌ PicoMQTT connection issues persist");
+                Serial.println("PicoMQTT connection issues persist");
             }
         }
 

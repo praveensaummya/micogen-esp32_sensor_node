@@ -44,7 +44,7 @@ bool PicoMQTTClient::initialize(const String& brokerIp, uint16_t brokerPort,
     
     // Set up callbacks
     mqtt.connected_callback = [this]() {
-        Serial.println("✅ PicoMQTT Connected to broker!");
+        Serial.println("PicoMQTT Connected to broker!");
         Serial.printf("Client ID: %s\n", this->clientId.c_str());
         isConnected = true;
         lastConnectTime = millis();
@@ -57,7 +57,7 @@ bool PicoMQTTClient::initialize(const String& brokerIp, uint16_t brokerPort,
     };
     
     mqtt.connection_failure_callback = [this]() {
-        Serial.println("❌ PicoMQTT Connection Failed!");
+        Serial.println("PicoMQTT Connection Failed!");
         Serial.println("Check broker IP, credentials, and network connection");
         isConnected = false;
     };
@@ -116,7 +116,7 @@ String PicoMQTTClient::getStatusString() const {
 
 bool PicoMQTTClient::publishSensorData(const sensor_data_t& sensorData) {
     if (!isConnected) {
-        Serial.println("❌ MQTT not connected, cannot publish data");
+        Serial.println("MQTT not connected, cannot publish data");
         return false;
     }
     
@@ -125,7 +125,7 @@ bool PicoMQTTClient::publishSensorData(const sensor_data_t& sensorData) {
         invalidDataCount++;
         unsigned long currentTime = millis();
         if (currentTime - lastInvalidDataTime > 5000) {
-            Serial.printf("❌ Invalid sensor data, not publishing (count: %lu)\n", invalidDataCount);
+            Serial.printf("Invalid sensor data, not publishing (count: %lu)\n", invalidDataCount);
             lastInvalidDataTime = currentTime;
         } else {
             Serial.print(".");
@@ -135,7 +135,7 @@ bool PicoMQTTClient::publishSensorData(const sensor_data_t& sensorData) {
     
     // Reset invalid data counter if data is valid
     if (invalidDataCount > 0) {
-        Serial.printf("\n✅ Valid sensor data received after %lu invalid attempts\n", invalidDataCount);
+        Serial.printf("\nValid sensor data received after %lu invalid attempts\n", invalidDataCount);
         invalidDataCount = 0;
     }
     
@@ -173,9 +173,9 @@ bool PicoMQTTClient::publishSensorData(const sensor_data_t& sensorData) {
     
     if (success) {
         lastPublishTime = millis();
-        Serial.println("✅ Sensor data published to MQTT");
+        Serial.println("Sensor data published to MQTT");
     } else {
-        Serial.println("❌ Failed to publish sensor data to MQTT");
+        Serial.println("Failed to publish sensor data to MQTT");
         Serial.println("Check MQTT connection and broker status");
     }
     
@@ -206,7 +206,7 @@ bool PicoMQTTClient::checkAndFixConnection() {
 
 void PicoMQTTClient::publishConnectedStatus() {
     if (!isConnected) {
-        Serial.println("❌ MQTT not connected, cannot publish system status");
+        Serial.println("MQTT not connected, cannot publish system status");
         return;
     }
     
@@ -214,7 +214,7 @@ void PicoMQTTClient::publishConnectedStatus() {
     // the retained LWT "disconnected" as soon as we connect. The brain's
     // node_status expects exactly this topic + payload (connected/disconnected).
     if (!mqtt.publish(MQTT_TOPIC_SENSORS_STATUS, "connected", 1, true)) {
-        Serial.println("❌ Failed to publish sensors/status heartbeat");
+        Serial.println("Failed to publish sensors/status heartbeat");
     }
 
     StaticJsonDocument<256> doc;
@@ -234,15 +234,15 @@ void PicoMQTTClient::publishConnectedStatus() {
     bool success = mqtt.publish(MQTT_TOPIC_SYSTEM_STATUS, payload.c_str());
     
     if (success) {
-        Serial.println("✅ System status published to MQTT");
+        Serial.println("System status published to MQTT");
     } else {
-        Serial.println("❌ Failed to publish system status to MQTT");
+        Serial.println("Failed to publish system status to MQTT");
     }
 }
 
 void PicoMQTTClient::publishSystemStatus(const String& status) {
     if (!isConnected) {
-        Serial.println("❌ MQTT not connected, cannot publish system status");
+        Serial.println("MQTT not connected, cannot publish system status");
         return;
     }
     
@@ -263,9 +263,9 @@ void PicoMQTTClient::publishSystemStatus(const String& status) {
     bool success = mqtt.publish(MQTT_TOPIC_SYSTEM_STATUS, payload.c_str());
     
     if (success) {
-        Serial.println("✅ System status published to MQTT");
+        Serial.println("System status published to MQTT");
     } else {
-        Serial.println("❌ Failed to publish system status to MQTT");
+        Serial.println("Failed to publish system status to MQTT");
     }
 }
 
@@ -302,12 +302,12 @@ void PicoMQTTClient::connectToBroker() {
     );
     
     if (connected) {
-        Serial.println("✅ PicoMQTT Connected successfully");
+        Serial.println("PicoMQTT Connected successfully");
         isConnected = true;
         lastConnectTime = millis();
         publishConnectedStatus();
     } else {
-        Serial.println("❌ PicoMQTT Connection failed");
+        Serial.println("PicoMQTT Connection failed");
         Serial.println("Check broker IP, credentials, and network connection");
         isConnected = false;
     }
