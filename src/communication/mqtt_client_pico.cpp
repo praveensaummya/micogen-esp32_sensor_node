@@ -153,9 +153,9 @@ bool PicoMQTTClient::publishSensorData(const sensor_data_t& sensorData) {
     doc["ens"]["tvoc"] = sensorData.ens_tvoc;
     doc["ens"]["eco2"] = sensorData.ens_eco2;
     doc["ens"]["aqi"] = sensorData.ens_aqi;
+    // LDR v2: raw ADC value + derived light % (digital 0/1 was removed).
     doc["ldr"]["light_percentage"] = sensorData.ldr_light_percentage;
     doc["ldr"]["raw_value"] = sensorData.ldr_raw_value;
-    doc["ldr"]["digital_value"] = sensorData.ldr_digital_value;
     doc["status"] = sensorData.status;
     
     // Serialize JSON

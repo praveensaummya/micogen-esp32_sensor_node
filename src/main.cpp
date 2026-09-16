@@ -39,10 +39,9 @@ extern bool ens160Available;
 // --- FUNCTION DECLARATIONS ---
 DhtData readDhtData(bool isSetup = false);
 float readDs18B20Data(bool isSetup = false);
-float readLDRData(bool isSetup = false);
+float readLDRData(bool isSetup = false); // LDR v2: returns the raw ADC value (0-4095)
 int getLDRRawValue();
-int getLDRDigitalValue();
-void getAllLDRData(float* lightPercentage, int* rawValue, int* digitalValue);
+float getLDRLightPercentage();
 int readSoilMoistureData();
 const char* interpretSoilMoisture(int rawValue);
 bool initializeENS160();
@@ -321,7 +320,7 @@ void loop() {
         DhtData dht = readDhtData();
         float ds_temp = readDs18B20Data();
         int soil = readSoilMoistureData();
-        float ldr_light = readLDRData(); // Read LDR sensor data
+        float ldr_raw = readLDRData(); // LDR v2: raw ADC value (0-4095)
         unsigned long currentTimestamp = getCurrentTime();
         
         // Update AHT21 status for heating detection (keeping this useful feature)
@@ -350,10 +349,9 @@ void loop() {
             dht.ens_eco2 = 0;
         }
         
-        // Set LDR data (get actual values from LDR sensor)
-        dht.ldr_light_percentage = ldr_light;
-        dht.ldr_raw_value = getLDRRawValue();
-        dht.ldr_digital_value = getLDRDigitalValue();
+        // Set LDR data (LDR v2: raw ADC value + derived light %)
+        dht.ldr_raw_value = ldr_raw;
+        dht.ldr_light_percentage = getLDRLightPercentage();
         
         // Format sensor data with validation
         bool ahtValid = !isnan(dht.aht_temp) && !isnan(dht.aht_humidity) && 
@@ -403,7 +401,7 @@ void loop() {
         Debug::aht21Data(dht.aht_temp, dht.aht_humidity, ahtValid);
         Debug::dht22Data(dht.dht22_temp, dht.dht22_humidity, dht22Valid);
         Debug::ens160Data(dht.ens_tvoc, dht.ens_eco2, dht.ens_aqi, ensValid);
-        Debug::ldrData(dht.ldr_light_percentage, dht.ldr_raw_value, dht.ldr_digital_value, true);
+        Debug::ldrData(dht.ldr_light_percentage, dht.ldr_raw_value, true);
         
         Serial.print(F("\nDS: "));
         Serial.print(ds_temp, 1);
@@ -437,9 +435,9 @@ void loop() {
         sensorData.ens_tvoc = ens_tvoc;
         sensorData.ens_eco2 = ens_eco2;
         sensorData.ens_aqi = ens_aqi;
+        // LDR v2: raw ADC value + derived light % (digital removed)
         sensorData.ldr_light_percentage = dht.ldr_light_percentage;
         sensorData.ldr_raw_value = dht.ldr_raw_value;
-        sensorData.ldr_digital_value = dht.ldr_digital_value;
         strcpy(sensorData.status, "OK");
 
 

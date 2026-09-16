@@ -120,13 +120,15 @@ void Debug::ds18b20Data(float temp, bool valid) {
     Serial.print(F("C"));
 }
 
-void Debug::ldrData(float lightPercentage, int rawValue, int digitalValue, bool valid) {
-    Serial.print(F(" LDR:"));
-    Serial.print(lightPercentage, 0);
-    Serial.print(F("% Raw:"));
-    Serial.print(rawValue);
-    Serial.print(F(" Dig:"));
-    Serial.print(digitalValue);
+void Debug::ldrData(float lightPercentage, float rawValue, bool valid) {
+    if (valid) {
+        Serial.print(F(" LDR:"));
+        Serial.print(lightPercentage, 0);
+        Serial.print(F("% Raw:"));
+        Serial.print(rawValue, 0);
+    } else {
+        Serial.print(F(" LDR:ERR"));
+    }
 }
 
 void Debug::sensorError(const char* sensorName) {
