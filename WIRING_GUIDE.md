@@ -68,14 +68,14 @@ All I2C devices share the same SDA/SCL lines:
 |-----------|-----------|------------|-------|
 | VCC | 3.3V | Red | Power supply |
 | GND | GND | Black | Ground |
-| DATA | GPIO 2 | Purple | Digital data pin |
+| DATA | GPIO 4 | Purple | Digital data pin |
 
 #### DS18B20 Waterproof Temperature Sensor
 | DS18B20 Pin | ESP32 Pin | Wire Color | Notes |
 |-------------|-----------|------------|-------|
 | VCC | 3.3V | Red | Power supply |
 | GND | GND | Black | Ground |
-| DATA | GPIO 5 | Orange | OneWire data pin |
+| DATA | GPIO 32 | Orange | OneWire data pin |
 | **4.7kΩ Pull-up** | Between VCC and DATA | - | Required for OneWire communication |
 
 #### Soil Moisture Sensor
@@ -83,29 +83,17 @@ All I2C devices share the same SDA/SCL lines:
 |------------|-----------|------------|-------|
 | VCC | 3.3V | Red | Power supply |
 | GND | GND | Black | Ground |
-| AOUT (Analog) | GPIO 36 | Brown | Analog output for moisture reading |
+| AOUT (Analog) | GPIO 33 | Brown | Analog output (raw ADC 0-4095) |
 
-## ESP-NOW Communication Setup
+## PicoMQTT Communication Setup
 
 ### No Additional Wiring Required
-ESP-NOW uses the built-in WiFi hardware of the ESP32. No additional connections are needed.
+Communication with the brain hub runs over MQTT (PicoMQTT) on the brain's Wi-Fi softAP. No additional connections are needed.
 
 ### Configuration Requirements
-1. **Two ESP32 Modules**: One for sensing, one for receiving/data logging
-2. **MAC Address**: You need the MAC address of the receiving ESP32
-3. **Code Configuration**: Update `ESP32_2_MAC` in `config.h` with the receiver's MAC address
-
-### Finding ESP32 MAC Address
-```cpp
-// Upload this code to your ESP32 and check Serial Monitor
-#include <WiFi.h>
-void setup() {
-  Serial.begin(115200);
-  Serial.print("ESP32 MAC Address: ");
-  Serial.println(WiFi.macAddress());
-}
-void loop() {}
-```
+1. **Brain hub (ESP32-CAM)**: hosts the farm softAP (`MushroomFarm_AP`) and the MQTT broker at `192.168.4.1:1883`
+2. **Credentials**: set `MQTT_BROKER_SSID`/`MQTT_BROKER_PASSWORD` and `MQTT_USERNAME`/`MQTT_PASSWORD` in `include/secrets.h` (copy from `secrets_template.h`) - they must match the brain's values
+3. **Topics**: sensor data is published to `mushroom_farm/sensors/data`; heartbeat to `mushroom_farm/sensors/status`
 
 ## Complete Connection Summary
 
@@ -123,9 +111,9 @@ GPIO 22 (ESP32) → AHT21 SCL, ENS160 SCL, LCD SCL
 
 ### Individual GPIO Pins
 ```
-GPIO 2  (ESP32) → DHT22 DATA
-GPIO 5  (ESP32) → DS18B20 DATA (with 4.7kΩ pull-up to 3.3V)
-GPIO 36 (ESP32) → Soil Moisture Sensor AOUT
+GPIO 4  (ESP32) → DHT22 DATA
+GPIO 32 (ESP32) → DS18B20 DATA (with 4.7kΩ pull-up to 3.3V)
+GPIO 33 (ESP32) → Soil Moisture Sensor AOUT
 ```
 
 ## Multi-Device I2C Bus Notes
@@ -203,23 +191,21 @@ Interpretation (printed automatically in the serial output via `interpretSoilMoi
 - **600–800**: Soil is quite wet
 - **800–1023**: Soil is saturated; no more watering required
 
-### ESP-NOW Configuration
-Update the receiver MAC address in `config.h`:
-```cpp
-#define ESP32_2_MAC "XX:XX:XX:XX:XX:XX" // Replace with actual MAC address
-```
+### PicoMQTT Configuration
+Credentials live in the gitignored `include/secrets.h` (copy from `secrets_template.h`): farm AP SSID/password and MQTT username/password. The broker address `192.168.4.1:1883` is set in `include/mqtt_config.h`.
 
 ## Code Configuration Verification
 
 The code is configured to use:
 - **I2C SDA**: GPIO 21
 - **I2C SCL**: GPIO 22
-- **DHT22**: GPIO 2
-- **DS18B20**: GPIO 5 (OneWire)
-- **Soil Moisture**: GPIO 36 (Analog)
+- **DHT22**: GPIO 4
+- **DS18B20**: GPIO 32 (OneWire)
+- **Soil Moisture**: GPIO 33 (ADC1, raw 0-4095)
+- **LDR**: GPIO 34 (Analog) + GPIO 26 (Digital)
 - **LCD Address**: 0x27
 - **ENS160 Addresses**: 0x52 and 0x53 (dual support)
-- **ESP-NOW**: Automatic (no pin configuration needed)
+- **PicoMQTT**: via the brain's softAP (192.168.4.1:1883)
 
 ## System Testing
 
@@ -230,7 +216,7 @@ The code is configured to use:
    - ✅ AHT21 initialization success
    - ✅ ENS160 found and started
    - ✅ System Ready
-4. **Test ESP-NOW**: Check if ESP-NOW communication status shows "OK"
+4. **Test MQTT**: Check the LCD shows "M:OK" and the serial monitor shows "MQTT:OK"
 5. **Verify Readings**: All sensors should show valid readings on LCD and Serial Monitor
 
 ### Expected Output
@@ -239,8 +225,8 @@ The code is configured to use:
 🌡️  DHT22: T:24.8°C H:66% ✅
 📊 ENS160: TVOC:120 eCO2:800 AQI:2 ✅
 🌡️  DS18B20: 24.5°C
-💧 Soil: 75%
-ESPNOW: OK
+💧 Soil: 801 (Soil is moderately moist)
+MQTT: OK
 ```
 
 ## Troubleshooting Guide

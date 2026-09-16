@@ -8,7 +8,7 @@ static int lastDigitalValue = 0;
 static bool ldrInitialized = false;
 
 // LDR sensor reading function
-// NOTE: This uses ADC1 (GPIO32) to avoid WiFi conflict
+// NOTE: This uses ADC1 (GPIO34) to avoid WiFi conflict
 // ESP32 ADC2 pins (GPIO0,2,4,12-15,25-27) conflict with WiFi when enabled
 float readLDRData(bool isSetup) {
     if (isSetup) {
@@ -20,7 +20,7 @@ float readLDRData(bool isSetup) {
         analogReadResolution(12); // 12-bit resolution (0-4095)
         
         ldrInitialized = true;
-        Serial.println("LDR Sensor initialized on GPIO32 (ADC1)");
+        Serial.println("LDR Sensor initialized on GPIO34 (ADC1)");
         Serial.println("Note: Using ADC1 pins to avoid WiFi conflict");
         return 0.0;
     }
@@ -43,7 +43,7 @@ float readLDRData(bool isSetup) {
     
     // Check for potential connection issues
     if (lastRawValue >= 4090) {
-        Serial.println("Warning: LDR reading maximum value - check wiring to GPIO32");
+        Serial.println("Warning: LDR reading maximum value - check wiring to GPIO34");
     }
     
     return lastLightPercentage;

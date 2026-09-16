@@ -7,15 +7,6 @@
 // Copy this file to config.h and fill in your actual values
 // NOTE: credentials live in include/secrets.h (copy from secrets_template.h)
 
-// --- WIFI CHANNEL SCANNER CONFIGURATION ---
-#define ENABLE_WIFI_CHANNEL_SCANNER true // Enable automatic WiFi channel scanning
-#define CHANNEL_SCAN_TIMEOUT_MS 15000 // Timeout for channel scanning (15 seconds)
-#define AUTO_CHANNEL_SWITCH true // Automatically switch to better channels on failure
-#define MIN_CHANNEL_INTERVAL_MS 30000 // Minimum 30 seconds between channel scans
-
-// Preferred channel settings (set to 0 for auto-select)
-#define PREFERRED_CHANNEL 0 // 0 = auto-select, 1-13 = specific channel
-
 // --- PIN DEFINITIONS ---
 // These are generally safe to share
 // Keep DHT22 for comparison purposes (can be removed later if not needed)

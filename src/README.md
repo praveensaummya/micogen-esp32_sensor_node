@@ -8,18 +8,13 @@ src/
 ├── main.cpp                       # Entry point - setup() and loop() orchestration
 ├── communication/                 # Everything that talks
 │   ├── mqtt_client_pico.cpp      # PicoMQTT client: connect, publish sensors/data
-│   ├── mqtt_debug.cpp            # MQTT connection statistics & diagnostics
-│   ├── debug.cpp                 # Serial debug UI / status output (Debug::)
-│   └── device_fingerprint.cpp    # Device identity helper
+│   └── debug.cpp                 # Serial debug UI / status output (Debug::)
 ├── sensors/                       # Sensor drivers + their global instances
 │   ├── dht_data.cpp              # AHT21 + DHT22 readings (DhtData)
 │   ├── ds18b20_sensor.cpp        # DS18B20 1-Wire temperature
-│   ├── ldr_sensor.cpp            # LDR light level (ADC1 GPIO32)
+│   ├── ldr_sensor.cpp            # LDR light level (ADC1 GPIO34)
 │   ├── soil_moisture.cpp         # Soil moisture (ADC)
 │   └── globals.cpp               # Global sensor object instances (aht20, dht22, lcd, ...)
-└── processing/                    # Data assembly & payload formatting
-    ├── sensor_data.cpp           # Aggregates readings into sensor_data_t
-    └── data_payload.cpp          # Legacy payload helper (superseded, kept for reference)
 ```
 
 ## Include Paths

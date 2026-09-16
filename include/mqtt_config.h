@@ -95,7 +95,9 @@ static const int MQTT_SUBSCRIBE_QOS[] = {
 inline unsigned long getMqttTimestamp() {
     time_t now;
     struct tm timeinfo;
-    if (!getLocalTime(&timeinfo)) {
+    // Short poll: getLocalTime's default 5000 ms block would stall loop() for
+    // up to 5 s on every heartbeat while NTP is unreachable.
+    if (!getLocalTime(&timeinfo, LOCALTIME_POLL_MS)) {
         return millis() / 1000;  // Fallback to millis if NTP fails
     }
     time(&now);

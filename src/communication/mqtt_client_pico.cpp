@@ -168,7 +168,8 @@ bool PicoMQTTClient::publishSensorData(const sensor_data_t& sensorData) {
     Serial.printf("Payload: %s\n", payload.c_str());
     
     // Publish to MQTT using PicoMQTT
-    bool success = mqtt.publish(MQTT_TOPIC_SENSORS_DATA, payload.c_str());
+    // QoS 1 (at-least-once) per the documented F1 contract in FINDINGS.md.
+    bool success = mqtt.publish(MQTT_TOPIC_SENSORS_DATA, payload.c_str(), 1);
     
     if (success) {
         lastPublishTime = millis();
@@ -209,6 +210,13 @@ void PicoMQTTClient::publishConnectedStatus() {
         return;
     }
     
+    // Plain-text heartbeat on sensors/status (retained, QoS 1) so it overwrites
+    // the retained LWT "disconnected" as soon as we connect. The brain's
+    // node_status expects exactly this topic + payload (connected/disconnected).
+    if (!mqtt.publish(MQTT_TOPIC_SENSORS_STATUS, "connected", 1, true)) {
+        Serial.println("❌ Failed to publish sensors/status heartbeat");
+    }
+
     StaticJsonDocument<256> doc;
     doc["status"] = "connected";
     doc["client_id"] = clientId;
@@ -306,22 +314,29 @@ void PicoMQTTClient::connectToBroker() {
 }
 
 bool PicoMQTTClient::validateSensorData(const sensor_data_t& data) {
-    // Basic validation - check if values are within reasonable ranges
-    if (data.aht21_temperature < -40.0f || data.aht21_temperature > 85.0f) {
-        Serial.printf("Invalid AHT21 temperature: %.2f\n", data.aht21_temperature);
-        return false;
+    // Per-sensor validation: one failing sensor must NOT block the whole
+    // payload. Fields flagged invalid are skipped here (main.cpp zeroes them
+    // and clears the matching valid flag, so NaN / 255.0 (AHTXX_ERROR) error
+    // codes never reach the JSON payload).
+    if (data.aht21_valid) {
+        if (isnan(data.aht21_temperature) || data.aht21_temperature < -40.0f || data.aht21_temperature > 85.0f) {
+            Serial.printf("Invalid AHT21 temperature: %.2f\n", data.aht21_temperature);
+            return false;
+        }
+        if (isnan(data.aht21_humidity) || data.aht21_humidity < 0.0f || data.aht21_humidity > 100.0f) {
+            Serial.printf("Invalid AHT21 humidity: %.2f\n", data.aht21_humidity);
+            return false;
+        }
     }
-    if (data.aht21_humidity < 0.0f || data.aht21_humidity > 100.0f) {
-        Serial.printf("Invalid AHT21 humidity: %.2f\n", data.aht21_humidity);
-        return false;
-    }
-    if (data.dht22_temperature < -40.0f || data.dht22_temperature > 85.0f) {
-        Serial.printf("Invalid DHT22 temperature: %.2f\n", data.dht22_temperature);
-        return false;
-    }
-    if (data.dht22_humidity < 0.0f || data.dht22_humidity > 100.0f) {
-        Serial.printf("Invalid DHT22 humidity: %.2f\n", data.dht22_humidity);
-        return false;
+    if (data.dht22_valid) {
+        if (isnan(data.dht22_temperature) || data.dht22_temperature < -40.0f || data.dht22_temperature > 85.0f) {
+            Serial.printf("Invalid DHT22 temperature: %.2f\n", data.dht22_temperature);
+            return false;
+        }
+        if (isnan(data.dht22_humidity) || data.dht22_humidity < 0.0f || data.dht22_humidity > 100.0f) {
+            Serial.printf("Invalid DHT22 humidity: %.2f\n", data.dht22_humidity);
+            return false;
+        }
     }
     // Soil Moisture v2 reports the raw ADC value (0-4095 on the ESP32 12-bit
     // ADC), not a calibrated percentage.
@@ -329,10 +344,13 @@ bool PicoMQTTClient::validateSensorData(const sensor_data_t& data) {
         Serial.printf("Invalid soil moisture: %.2f\n", data.soil_moisture);
         return false;
     }
-    if (data.ds18b20_temp < -55.0f || data.ds18b20_temp > 125.0f) {
+    // DS18B20: the driver returns either a real reading (-55..125) or the
+    // documented disconnect sentinel -999.0 - both are publishable.
+    if (data.ds18b20_temp != -999.0f &&
+        (data.ds18b20_temp < -55.0f || data.ds18b20_temp > 125.0f)) {
         Serial.printf("Invalid DS18B20 temperature: %.2f\n", data.ds18b20_temp);
         return false;
     }
-    
+
     return true;
 }

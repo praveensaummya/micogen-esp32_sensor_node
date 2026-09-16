@@ -54,9 +54,9 @@ For enhanced security, use environment variables:
 ### Pin Connections
 | Component | ESP32 Pin | Notes |
 |-----------|-----------|--------|
-| DHT22     | GPIO 2    | Backup Temperature/Humidity |
-| DS18B20   | GPIO 5    | OneWire Bus |
-| Soil Moisture | GPIO 36 | ADC1_CH0 |
+| DHT22     | GPIO 4    | Backup Temperature/Humidity |
+| DS18B20   | GPIO 32   | OneWire Bus |
+| Soil Moisture | GPIO 33 | ADC1_CH5 (raw ADC) |
 | LCD SDA   | GPIO 21   | I2C Data |
 | LCD SCL   | GPIO 22   | I2C Clock |
 
@@ -95,18 +95,17 @@ For enhanced security, use environment variables:
 ```
 ├── src/
 │   ├── main.cpp              # Main application logic
-│   ├── firebase_api.cpp      # Firebase communication
-│   ├── data_payload.cpp      # JSON data formatting
-│   ├── dht_data.cpp         # DHT sensor readings
-│   ├── ds18b20_sensor.cpp   # DS18B20 temperature sensor
-│   ├── soil_moisture.cpp    # Soil moisture readings
-│   └── globals.cpp          # Global sensor objects
+│   ├── communication/        # mqtt_client_pico.cpp (PicoMQTT), debug.cpp (serial UI)
+│   └── sensors/              # dht_data.cpp, ds18b20_sensor.cpp, ldr_sensor.cpp,
+│                             # soil_moisture.cpp, globals.cpp
 ├── include/
-│   ├── config.h             # Configuration (sensitive - not committed)
-│   ├── config_template.h    # Template for setup
-│   ├── firebase_api.h       # Firebase API declarations
-│   └── data_payload.h       # Data structure definitions
-└── .gitignore               # Prevents committing sensitive files
+│   ├── config.h              # Configuration (not committed)
+│   ├── config_template.h     # Template for setup
+│   ├── secrets.h             # Credentials (not committed)
+│   ├── secrets_template.h    # Credentials template
+│   ├── mqtt_config.h         # MQTT topics & settings
+│   └── sensor_data.h         # Data structure definitions
+└── .gitignore                # Prevents committing sensitive files
 ```
 
 ## 🔧 Configuration
@@ -126,7 +125,7 @@ Interpretation (printed automatically in the serial output via `interpretSoilMoi
 - Modify `LCD_ADDRESS`, `LCD_COLS`, `LCD_ROW` for different displays
 
 ### Timing Settings
-- `SEND_INTERVAL`: Time between Firebase updates (default: 60 seconds)
+- `SEND_INTERVAL`: Time between PicoMQTT sensor-data updates (default: 20 seconds)
 
 ## 📱 Firebase Setup
 

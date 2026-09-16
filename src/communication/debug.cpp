@@ -120,11 +120,6 @@ void Debug::ds18b20Data(float temp, bool valid) {
     Serial.print(F("C"));
 }
 
-void Debug::soilMoistureData(int rawValue, bool valid) {
-    Serial.print(F(" Soil:"));
-    Serial.print(rawValue);
-}
-
 void Debug::ldrData(float lightPercentage, int rawValue, int digitalValue, bool valid) {
     Serial.print(F(" LDR:"));
     Serial.print(lightPercentage, 0);

@@ -47,7 +47,7 @@ int readSoilMoistureData();
 const char* interpretSoilMoisture(int rawValue);
 bool initializeENS160();
 
-// Data structures - using DhtData from data_payload.h
+// Data structures - DhtData lives in sensor_data.h
 
 // --- ENS160 sensor instances for multiple I2C address support ---
 ENS160 ens160_addr0; // I²C address 0x52
@@ -149,16 +149,6 @@ void processSerialCommands() {
             if (!aht20.begin()) {
                 Serial.println("⚠️  AHT21: Re-initialization needed after power cycle");
             }
-        } else if (command == "help") {
-            Debug::serialHelp();
-            Serial.println("MQTT Commands:");
-            Serial.println("  status  - Show MQTT communication status");
-            Serial.println("  scan    - Scan WiFi channels for optimal connection");
-            Serial.println("  channel - Show current channel information");
-            Serial.println("  switch <ch> - Switch to specific channel (1-13)");
-            Serial.println("  auto    - Automatically find and switch to best channel");
-            Serial.println("  aht21   - Show AHT21 status and heating info");
-            Serial.println("  cool    - Power cycle AHT21 to prevent heating");
         } else {
             Debug::unknownCommand(command);
         }
@@ -197,12 +187,22 @@ void setup() {
   
   // Initialize AHT20 sensor with proper error checking (following AHT20_Serial.ino example)
   Debug::aht20InitStart();
-  while (aht20.begin() != true)
-  {
-    Debug::aht20InitFailed();
-    delay(5000);
+  bool aht20Ok = false;
+  for (int attempt = 1; attempt <= 3 && !aht20Ok; attempt++) {
+    aht20Ok = aht20.begin();
+    if (!aht20Ok) {
+      Debug::aht20InitFailed();
+      delay(1000);
+    }
   }
-  Debug::aht20InitSuccess();
+  if (aht20Ok) {
+    Debug::aht20InitSuccess();
+  } else {
+    // A missing AHT21 must not block boot: continue so the other sensors,
+    // LCD and MQTT keep working. Readings will be flagged ahtValid=false and
+    // published as 0/valid=false (see validateSensorData()).
+    Serial.println("⚠️ AHT21 not responding - continuing without it");
+  }
   
   // Initialize ENS160 sensor with improved multi-address support
   if (initializeENS160()) {
@@ -249,9 +249,11 @@ void setup() {
       Serial.println("\n✅ WiFi connected to broker AP!");
       Serial.printf("IP Address: %s\n", WiFi.localIP().toString().c_str());
   } else {
+      // Do NOT abort setup(): a transient AP outage at boot must not brick the
+      // node. WiFi STA keeps auto-reconnecting and PicoMQTTClient::update()
+      // retries the broker every 5 s once initialization completes below.
       Serial.println("\n❌ WiFi connection to broker AP failed!");
-      Serial.println("💡 Check broker WiFi AP is running and credentials are correct");
-      return;
+      Serial.println("💡 Will keep retrying in the background - check the broker AP");
   }
   
   // Configure NTP so sensor timestamps in sensors/data are real epoch
@@ -280,8 +282,9 @@ void setup() {
   Serial.println("📡 Initializing PicoMQTT Client...");
   if (!mqttClient.initialize(MQTT_BROKER_IP, MQTT_BROKER_PORT,
                              MQTT_CLIENT_ID_SENSOR, MQTT_USERNAME, MQTT_PASSWORD)) {
-      Serial.println("❌ PicoMQTT Client init failed");
-      return;
+      // initialize() only fails on double-init; do NOT abort setup() - loop()'s
+      // update() keeps retrying the broker connection every 5 s regardless.
+      Serial.println("❌ PicoMQTT Client init failed (will keep retrying)");
   }
   
   Serial.println("✅ PicoMQTT Client initialized successfully");
@@ -296,17 +299,6 @@ void setup() {
   lcd.print(F("System Ready"));
   
   Debug::systemReady();
-  
-  // Show WiFi channel scanner status
-#if ENABLE_WIFI_CHANNEL_SCANNER
-  Serial.println("📶 WiFi Channel Scanner: ENABLED");
-  Serial.println("📡 WiFi channel scanning disabled");
-  Serial.println("💡 Use 'scan' command to find optimal channel");
-  Serial.print("💡 Auto-scan on transmission failure: ");
-  Serial.println(AUTO_CHANNEL_SWITCH ? "ENABLED" : "DISABLED");
-#else
-  Serial.println("📶 WiFi Channel Scanner: DISABLED");
-#endif
   
   Debug::serialHelp();
 }
@@ -397,15 +389,13 @@ void loop() {
           lcd.print(F("T:ERR H:ERR%"));
         }
 
-        // Update bottom line with MQTT link status and soil data
+        // Bottom line: MQTT link + raw soil + light %.
+        // Worst case "M:NO S:4095 100%" is exactly 16 chars - fits the LCD.
         lcd.setCursor(0, 1);
-        if (mqttClient.isConnectedToBroker()) {
-          lcd.print(F("MQTT:OK S:"));
-        } else {
-          lcd.print(F("MQTT:NO S:"));
-        }
+        lcd.print(F("M:"));
+        lcd.print(mqttClient.isConnectedToBroker() ? F("OK S:") : F("NO S:"));
         lcd.print(soil);
-        lcd.print(F(" L:"));
+        lcd.print(F(" "));
         lcd.print((int)dht.ldr_light_percentage);
         lcd.print(F("%"));
 
@@ -430,13 +420,15 @@ void loop() {
         sensorData.timestamp = currentTimestamp;
         
         // Populate AHT21 sensor data
-        sensorData.aht21_temperature = dht.aht_temp;
-        sensorData.aht21_humidity = dht.aht_humidity;
+        // Publish safe values: a failed sensor is zeroed with valid=false so
+        // NaN / 255.0 (AHTXX_ERROR) never reaches the JSON payload.
+        sensorData.aht21_temperature = ahtValid ? dht.aht_temp : 0.0f;
+        sensorData.aht21_humidity = ahtValid ? dht.aht_humidity : 0.0f;
         sensorData.aht21_valid = ahtValid;
         
         // Populate DHT22 sensor data
-        sensorData.dht22_temperature = dht.dht22_temp;
-        sensorData.dht22_humidity = dht.dht22_humidity;
+        sensorData.dht22_temperature = dht22Valid ? dht.dht22_temp : 0.0f;
+        sensorData.dht22_humidity = dht22Valid ? dht.dht22_humidity : 0.0f;
         sensorData.dht22_valid = dht22Valid;
         
         // Populate other sensor data
@@ -486,18 +478,12 @@ void loop() {
             Serial.println(" PicoMQTT transmission failed (timeout)");
             
             // Trigger automatic connection check on transmission failure
-  #if ENABLE_WIFI_CHANNEL_SCANNER
             Serial.println("🔍 Transmission failed - checking PicoMQTT connection...");
-            
             if (mqttClient.checkAndFixConnection()) {
                 Serial.println("✅ PicoMQTT connection restored");
-                Serial.println("💡 Try sending data again - transmission should now be more reliable");
             } else {
                 Serial.println("❌ PicoMQTT connection issues persist");
             }
-  #else
-            Serial.println("💡 Check PicoMQTT broker connection and network settings");
-  #endif
         }
 
         Debug::separator();
